@@ -1,6 +1,6 @@
 # freehand-tui
 
-A TypeScript 7 port of [microsoft/FreeHand](https://github.com/microsoft/FreeHand): an agent harness made of a short prompt, one `bash` tool, a model-editable transcript and a meter. The interactive UI uses [tui](https://github.com/vercel-labs/tui).
+A TypeScript 7 port of [microsoft/FreeHand](https://github.com/microsoft/FreeHand): an agent harness made of a short prompt, one `bash` tool, a model-editable transcript and a meter. The interactive UI uses [tui](https://github.com/vercel-labs/tui) that use [scriptc](https://github.com/vercel-labs/scriptc) to compile TypeScript to native. As a result Freehand-tui is a tiny 2mb executable that starts in 2ms.
 
 Requires Node 24+.
 
