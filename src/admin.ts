@@ -41,7 +41,7 @@ export function saveKey(provider: ProviderName, key: string, makeDefault: boolea
 export function removeKey(provider: ProviderName): boolean {
   const auth = loadAuth()
   if (!auth[provider]) return false
-  delete auth[provider]
+  auth[provider] = undefined
   saveAuth(auth)
   return true
 }

@@ -337,7 +337,9 @@ export class Ui {
     switch (name) {
       case "model":
       case "models":
-        return arg ? this.setModel(arg) : void (await this.pickModel())
+        if (arg) return this.setModel(arg)
+        await this.pickModel()
+        return
       case "effort":
         return this.pick("Reasoning effort", ["low", "medium", "high", "default"].map((v) => ({ value: v, label: v })), (v) => {
           meta.effort = v === "default" ? undefined : (v as "low" | "medium" | "high")
