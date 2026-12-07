@@ -1,0 +1,8 @@
+{
+  "ffi_format": 7,
+  "system_libraries": ["kernel32"],
+  "functions": [
+    { "name": "GetStdHandle", "symbol": "GetStdHandle", "params": ["u32"], "returns": "pointer" },
+    { "name": "SetConsoleMode", "symbol": "SetConsoleMode", "params": ["pointer", "u32"], "returns": "i32" }
+  ]
+}

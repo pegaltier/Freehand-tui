@@ -28,6 +28,7 @@ import { contextWindow, formatCost, formatDuration, formatTokens } from "./meter
 import { callTool, listTools } from "./mcp.ts"
 import { createProvider, type Provider } from "./providers.ts"
 import { Session, type Event } from "./session.ts"
+import { terminalHooks } from "./terminal-hooks.ts"
 import { closest, COMMANDS, KEYS, lastCodeBlock, rowsFor, type Row } from "./viewmodel.ts"
 
 export interface UiOptions {
@@ -142,6 +143,7 @@ export class Ui {
         input: this.opts.input,
         output: this.opts.output,
       })
+      terminalHooks.afterEnter?.()
       this.redrawFn = app.redraw
       this.pendingStop = () => app.stop()
       this.tick = setInterval(() => {

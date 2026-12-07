@@ -60,9 +60,16 @@ jobs:
       - name: Use native tsconfig
         shell: bash
         run: cp tsconfig.native.json tsconfig.json
+      # Windows uses its own entry point: it binds SetConsoleMode through scriptc FFI so arrow
+      # keys arrive as VT sequences (see src/windows.ts)
       - name: Build native binary
         shell: bash
-        run: npx scriptc build src/cli.ts -o "dist/freehand${{ matrix.ext }}"
+        run: |
+          if [ "${{ runner.os }}" = "Windows" ]; then
+            npx scriptc build src/windows.ts --ffi ffi/windows.json -o "dist/freehand${{ matrix.ext }}"
+          else
+            npx scriptc build src/cli.ts -o "dist/freehand${{ matrix.ext }}"
+          fi
       - name: Rename binary
         shell: bash
         run: mv "dist/freehand${{ matrix.ext }}" "freehand-${{ matrix.name }}${{ matrix.ext }}"
