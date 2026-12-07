@@ -2,6 +2,19 @@
 
 A TypeScript 7 port of [microsoft/FreeHand](https://github.com/microsoft/FreeHand): an agent harness made of a short prompt, one `bash` tool, a model-editable transcript and a meter. The interactive UI uses [tui](https://github.com/vercel-labs/tui) that use [scriptc](https://github.com/vercel-labs/scriptc) to compile TypeScript to native. As a result Freehand-tui is a tiny 2mb executable that starts in 2ms.
 
+## Running the native build
+
+- Download the latest build on the release page: https://github.com/pegaltier/Freehand-tui/releases
+
+- **Linux:** Install the binary as `freeht` and run it from any terminal:
+  ```sh
+  mkdir -p "$HOME/.local/bin"
+  install -m 755 dist/freehand-linux-x64 "$HOME/.local/bin/freeht"
+  freeht
+  ```
+  Make sure `$HOME/.local/bin` is on your `PATH`.
+- **Windows:** Open `dist/freehand.exe`.
+
 Requires Node 24+.
 
 ```sh
