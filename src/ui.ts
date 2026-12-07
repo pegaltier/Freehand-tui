@@ -21,7 +21,7 @@ import {
 } from "tui"
 import { Agent, type Hooks } from "./agent.ts"
 import { PROVIDERS, removeKey, saveKey, statusLines } from "./admin.ts"
-import { credentialFor, loadAuth, loadConfig, paths, updateConfig, writeJson, type ProviderName } from "./config.ts"
+import { credentialFor, DEFAULT_MODELS, loadAuth, loadConfig, paths, updateConfig, writeJson, type ProviderName } from "./config.ts"
 import { expandCommand, skillsFor, userCommands } from "./context.ts"
 import { exportHtml } from "./export.ts"
 import { contextWindow, formatCost, formatDuration, formatTokens } from "./meter.ts"
@@ -498,12 +498,19 @@ export class Ui {
 
   private async pickModel(): Promise<void> {
     const current = this.session.meta.model
+    const provider = this.session.meta.provider
+    if (credentialFor(provider).source === "none" && provider !== "openai-chat") {
+      this.note(`No credentials for ${provider}, so its models can't be listed. Use /login to add a key (it switches to that provider).`)
+      return
+    }
     let names: string[] = []
     try {
       names = (await this.agent.provider.models?.()) ?? []
-    } catch {}
-    const filtered = names.filter((n) => /gpt|^o\d|claude|gemini|llama|qwen|deepseek|mistral/i.test(n))
-    const list = [...new Set([current, ...(filtered.length ? filtered : names)])].slice(0, 60)
+    } catch (e) {
+      this.note(`Could not list ${provider} models: ${e instanceof Error ? e.message : e}`)
+    }
+    const filtered = names.filter((n) => /gpt|^o\d|claude|gemini|llama|qwen|deepseek|mistral|grok|kimi|glm/i.test(n))
+    const list = [...new Set([current, ...(filtered.length ? filtered : names)])].slice(0, 400)
     this.pick("Model (or /model NAME)", list.map((v) => ({ value: v, label: v === current ? `${v}  (current)` : v })), (v) => this.setModel(v))
   }
 
@@ -687,10 +694,20 @@ export class Ui {
         this.keyEntry = null
         const value = entry.value.trim()
         if (value) {
-          saveKey(entry.provider, value, false)
+          saveKey(entry.provider, value, true)
           const next = this.opts.makeProvider(entry.provider)
-          if (next && entry.provider === this.session.meta.provider) this.agent.provider = next
-          this.flash(`saved ${entry.provider} key`)
+          if (next) {
+            const meta = this.session.meta
+            if (meta.provider !== entry.provider) {
+              // The key just pasted is the one to use: switch to its provider and a model it serves.
+              meta.provider = entry.provider
+              meta.model = DEFAULT_MODELS[entry.provider]
+              this.session.saveMeta()
+              updateConfig({ provider: meta.provider, model: meta.model })
+            }
+            this.agent.provider = next
+          }
+          this.flash(`saved ${entry.provider} key · ${this.session.meta.provider} · ${this.session.meta.model}`)
         }
       } else if (key.name === "backspace") entry.value = entry.value.slice(0, -1)
       else if (key.name === "paste") entry.value += key.text.replace(/\s+/g, "")
