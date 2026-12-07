@@ -23,7 +23,7 @@ import { Session } from "./session.ts"
 
 export const VERSION = "0.1.0"
 
-const USAGE = `freehand-ts ${VERSION}: an agent harness that leaves the decisions to the model.
+const USAGE = `freehand-tui ${VERSION}: an agent harness that leaves the decisions to the model.
 
   freehand                      interactive session in this directory
   freehand -c                   continue the last session here (--resume [ID] to pick one; --fork)
@@ -31,7 +31,7 @@ const USAGE = `freehand-ts ${VERSION}: an agent harness that leaves the decision
   freehand -p "task" --json     headless with one JSON event per line on stdout
   git diff | freehand -p -      headless: the task is read from standard input
 
-  freehand login [provider]     save an API key (openai | anthropic | openai-chat)
+  freehand login [provider]     save an API key (openai | anthropic | openai-chat | openrouter | copilot)
   freehand logout [provider]    remove a saved key
   freehand status               which credentials are there
   freehand check                small live requests that confirm the sign-in works
@@ -45,7 +45,7 @@ const USAGE = `freehand-ts ${VERSION}: an agent harness that leaves the decision
   freehand update               upgrade with npm
 
 options:
-  --provider openai|anthropic|openai-chat   --model ID   --effort low|medium|high
+  --provider openai|anthropic|openai-chat|openrouter|copilot   --model ID   --effort low|medium|high
   --api-base URL   --api-key-env VAR        --cwd DIR    -h, --help   -v, --version
 `
 
@@ -115,7 +115,7 @@ function parse(argv: string[]) {
 
 function validProvider(p: string | undefined): ProviderName | undefined {
   if (p === undefined) return undefined
-  if (!(PROVIDERS as string[]).includes(p)) throw new Error(`unknown provider "${p}" (openai, anthropic, openai-chat)`)
+  if (!(PROVIDERS as string[]).includes(p)) throw new Error(`unknown provider "${p}" (openai, anthropic, openai-chat, openrouter, copilot)`)
   return p as ProviderName
 }
 
@@ -336,7 +336,7 @@ export async function main(argv: string[]): Promise<number> {
     case "mcp":
       return mcpCmd(pos, flags, after)
     case "update":
-      return spawnSync("npm", ["install", "-g", "freehand-ts@latest"], { stdio: "inherit" }).status ?? 1
+      return spawnSync("npm", ["install", "-g", "freehand-tui@latest"], { stdio: "inherit" }).status ?? 1
     case undefined:
       break
     default:

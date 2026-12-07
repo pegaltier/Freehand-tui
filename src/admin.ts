@@ -15,7 +15,7 @@ import {
 import { formatCost, formatTokens } from "./meter.ts"
 import { Session } from "./session.ts"
 
-export const PROVIDERS: ProviderName[] = ["openai", "anthropic", "openai-chat"]
+export const PROVIDERS: ProviderName[] = ["openai", "anthropic", "openai-chat", "openrouter", "copilot"]
 
 export function statusLines(): string[] {
   const config = loadConfig()
@@ -135,7 +135,7 @@ export function doctor(): Check[] {
     const mode = statSync(authFile).mode & 0o777
     checks.push({ ok: (mode & 0o077) === 0, name: "auth.json", detail: `mode ${mode.toString(8)} (only your account should read it)` })
   } else checks.push({ ok: "warn", name: "auth.json", detail: "no saved keys" })
-  const any = (["openai", "anthropic", "openai-chat"] as const).some((p) => credentialFor(p).source !== "none")
+  const any = PROVIDERS.some((p) => credentialFor(p).source !== "none")
   checks.push({ ok: any ? true : "warn", name: "credentials", detail: any ? "found" : "none: run `freehand login`" })
   try {
     loadConfig()

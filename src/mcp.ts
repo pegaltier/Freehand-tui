@@ -127,7 +127,7 @@ export async function withServer<T>(server: McpServer, fn: (t: Transport) => Pro
     await t.request("initialize", {
       protocolVersion: PROTOCOL,
       capabilities: {},
-      clientInfo: { name: "freehand-ts", version: "0.1.0" },
+      clientInfo: { name: "freehand-tui", version: "0.1.0" },
     })
     await t.notify("notifications/initialized")
     return await fn(t)

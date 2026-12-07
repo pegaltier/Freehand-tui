@@ -16,6 +16,8 @@ const { rowsFor, classify, closest } = await import("../src/viewmodel.ts")
 const { expandCommand, frontmatter } = await import("../src/context.ts")
 const { markdownToHtml } = await import("../src/export.ts")
 const { main } = await import("../src/cli.ts")
+const { credentialFor } = await import("../src/config.ts")
+const { createProvider } = await import("../src/providers.ts")
 const { toAnthropicMessages, toChatMessages } = await import("../src/providers.ts")
 
 test("cost and meter", () => {
@@ -55,6 +57,14 @@ test("anthropic merges tool results into one user turn", () => {
   assert.equal(out.length, 2)
   assert.equal(out[1]!.content[0]!.type, "tool_result")
   assert.equal((toChatMessages("s", []) as unknown[]).length, 1)
+})
+
+test("openrouter and copilot credentials and providers", () => {
+  const env = { GH_TOKEN: "gh", OPENROUTER_API_KEY: "or" }
+  assert.deepEqual(credentialFor("copilot", {}, env), { provider: "copilot", source: "env", key: "gh", envName: "GH_TOKEN" })
+  assert.equal(credentialFor("openrouter", {}, env).key, "or")
+  assert.equal(createProvider("copilot", credentialFor("copilot", {}, env)).name, "copilot")
+  assert.equal(createProvider("openrouter", credentialFor("openrouter", {}, env)).name, "openrouter")
 })
 
 test("bash runs, times out, detaches", async () => {

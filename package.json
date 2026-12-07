@@ -1,5 +1,5 @@
 {
-  "name": "freehand-ts",
+  "name": "freehand-tui",
   "version": "0.1.0",
   "description": "Freehand in TypeScript: an agent harness that leaves the decisions to the model, with a terminal UI built on tui.",
   "license": "MIT",

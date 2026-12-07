@@ -2,7 +2,7 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSy
 import { homedir } from "node:os"
 import { dirname, join } from "node:path"
 
-export type ProviderName = "openai" | "anthropic" | "openai-chat"
+export type ProviderName = "openai" | "anthropic" | "openai-chat" | "openrouter" | "copilot"
 
 export interface McpServer {
   command?: string[]
@@ -33,6 +33,8 @@ export interface Auth {
   openai?: { api_key: string }
   anthropic?: { api_key: string }
   "openai-chat"?: { api_key: string }
+  openrouter?: { api_key: string }
+  copilot?: { api_key: string }
 }
 
 export function home(): string {
@@ -94,12 +96,19 @@ export const ENV_KEYS: Record<ProviderName, string> = {
   openai: "OPENAI_API_KEY",
   anthropic: "ANTHROPIC_API_KEY",
   "openai-chat": "OPENAI_API_KEY",
+  openrouter: "OPENROUTER_API_KEY",
+  copilot: "COPILOT_GITHUB_TOKEN",
 }
+
+// Extra variables tried after the main one.
+const ENV_FALLBACKS: Partial<Record<ProviderName, string[]>> = { copilot: ["GH_TOKEN", "GITHUB_TOKEN"] }
 
 export const DEFAULT_MODELS: Record<ProviderName, string> = {
   openai: "gpt-5",
   anthropic: "claude-sonnet-4-5",
   "openai-chat": "gpt-5",
+  openrouter: "anthropic/claude-sonnet-4.5",
+  copilot: "gpt-5",
 }
 
 export interface Credential {
@@ -111,8 +120,9 @@ export interface Credential {
 
 export function credentialFor(provider: ProviderName, config = loadConfig(), env = process.env): Credential {
   const envName = provider === "openai-chat" ? config.api_key_env || ENV_KEYS[provider] : ENV_KEYS[provider]
-  const fromEnv = env[envName]
-  if (fromEnv) return { provider, source: "env", key: fromEnv, envName }
+  for (const name of [envName, ...(ENV_FALLBACKS[provider] ?? [])]) {
+    if (env[name]) return { provider, source: "env", key: env[name]!, envName: name }
+  }
   const saved = loadAuth()[provider]?.api_key
   if (saved) return { provider, source: "saved", key: saved }
   return { provider, source: "none", key: "", envName }
@@ -121,7 +131,7 @@ export function credentialFor(provider: ProviderName, config = loadConfig(), env
 // The first credential that exists decides the provider when config does not.
 export function defaultProvider(config = loadConfig(), env = process.env): ProviderName {
   if (config.provider) return config.provider
-  for (const p of ["openai", "anthropic"] as const) {
+  for (const p of ["openai", "anthropic", "openrouter", "copilot"] as const) {
     if (credentialFor(p, config, env).source !== "none") return p
   }
   return "openai"

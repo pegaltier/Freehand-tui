@@ -589,7 +589,7 @@ export class Ui {
   }
 
   private openLogin(): void {
-    this.pick("Sign in: choose a provider, then paste its API key", PROVIDERS.slice(0, 2).map((p) => ({ value: p, label: p })), (p) => {
+    this.pick("Sign in: choose a provider, then paste its API key", PROVIDERS.filter((p) => p !== "openai-chat").map((p) => ({ value: p, label: p })), (p) => {
       this.keyEntry = { provider: p as ProviderName, value: "" }
       this.redrawFn()
     })

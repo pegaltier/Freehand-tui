@@ -342,12 +342,17 @@ export function toChatMessages(system: string, messages: Message[]): unknown[] {
   return out
 }
 
-export function openaiChat(cred: Credential, base: string): Provider {
+export function openaiChat(
+  cred: Credential,
+  base: string,
+  opts: { name?: Provider["name"]; headers?: Record<string, string> } = {},
+): Provider {
   const root = base.replace(/\/$/, "")
+  const extra = opts.headers ?? {}
   return {
-    name: "openai-chat",
+    name: opts.name ?? "openai-chat",
     async models() {
-      const res = await fetch(`${root}/models`, { headers: { authorization: `Bearer ${cred.key}` } })
+      const res = await fetch(`${root}/models`, { headers: { authorization: `Bearer ${cred.key}`, ...extra } })
       const body = (await res.json()) as { data?: { id: string }[] }
       return (body.data ?? []).map((m) => m.id).sort()
     },
@@ -360,7 +365,7 @@ export function openaiChat(cred: Credential, base: string): Provider {
         stream_options: { include_usage: true },
       }
       if (req.effort) body.reasoning_effort = req.effort
-      const headers: Record<string, string> = cred.key ? { authorization: `Bearer ${cred.key}` } : {}
+      const headers: Record<string, string> = cred.key ? { authorization: `Bearer ${cred.key}`, ...extra } : { ...extra }
       const res = await withRetry(() => post(`${root}/chat/completions`, headers, body, req.signal), req.signal)
       let text = ""
       const acc = new Map<number, { id: string; name: string; args: string }>()
@@ -407,6 +412,22 @@ export function createProvider(
   if (name === "openai-chat") {
     if (!opts.apiBase) throw new Error("--provider openai-chat needs --api-base <url> (or api_base in config.json)")
     return openaiChat(cred, opts.apiBase)
+  }
+  if (name === "openrouter") {
+    return openaiChat(cred, opts.apiBase || "https://openrouter.ai/api/v1", {
+      name,
+      headers: { "http-referer": "https://github.com/pegaltier/freehand-tui", "x-title": "freehand-tui" },
+    })
+  }
+  if (name === "copilot") {
+    return openaiChat(cred, opts.apiBase || "https://api.githubcopilot.com", {
+      name,
+      headers: {
+        "copilot-integration-id": "copilot-developer-cli",
+        "editor-version": "freehand-tui/0.1.0",
+        "openai-intent": "conversation-agent",
+      },
+    })
   }
   return openaiResponses(cred, opts.apiBase)
 }
