@@ -344,6 +344,16 @@ export function toChatMessages(system: string, messages: Message[]): unknown[] {
   return out
 }
 
+async function authenticated<T>(fn: () => Promise<T>, opts: { invalidateKey?: () => void }): Promise<T> {
+  try {
+    return await fn()
+  } catch (error) {
+    if (!(error instanceof ProviderError) || error instanceof CopilotAuthError || error.status !== 401 || !opts.invalidateKey) throw error
+    opts.invalidateKey()
+    return fn()
+  }
+}
+
 export function openaiChat(
   cred: Credential,
   base: string,
@@ -361,15 +371,6 @@ export function openaiChat(
     const key = opts.getKey ? await opts.getKey(signal) : cred.key
     return key ? { authorization: `Bearer ${key}`, ...extra } : { ...extra }
   }
-  async function authenticated<T>(fn: () => Promise<T>): Promise<T> {
-    try {
-      return await fn()
-    } catch (error) {
-      if (!(error instanceof ProviderError) || error instanceof CopilotAuthError || error.status !== 401 || !opts.invalidateKey) throw error
-      opts.invalidateKey()
-      return fn()
-    }
-  }
   return {
     name: opts.name ?? "openai-chat",
     async models() {
@@ -379,7 +380,7 @@ export function openaiChat(
         if (!res.ok) throw new ProviderError(`Models request failed: ${res.status} ${res.statusText}`, res.status)
         const body = (await res.json()) as { data?: { id: string }[] }
         return (body.data ?? []).map((m) => m.id).sort()
-      })
+      }, opts)
     },
     async complete(req) {
       const body: Record<string, unknown> = {
@@ -395,6 +396,7 @@ export function openaiChat(
           const requestRoot = opts.getBase ? await opts.getBase(req.signal) : root
           return post(`${requestRoot}/chat/completions`, await headers(req.signal), body, req.signal)
         }, req.signal),
+        opts,
       )
       let text = ""
       const acc = new Map<number, { id: string; name: string; args: string }>()
