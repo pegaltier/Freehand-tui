@@ -1,0 +1,132 @@
+import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs"
+import { homedir } from "node:os"
+import { dirname, join } from "node:path"
+
+export type ProviderName = "openai" | "anthropic" | "openai-chat"
+
+export interface McpServer {
+  command?: string[]
+  url?: string
+  env?: Record<string, string>
+  headers?: Record<string, string>
+  persistent?: boolean
+}
+
+export interface Config {
+  provider?: ProviderName
+  model?: string
+  effort?: "low" | "medium" | "high"
+  theme?: "auto" | "dark" | "light"
+  notify?: "bell" | "system" | "off"
+  mouse?: boolean
+  editor_mode?: "default" | "vim"
+  show_thinking?: boolean
+  api_base?: string
+  api_key_env?: string
+  compaction?: { enabled?: boolean; threshold?: number; keep_recent?: number }
+  prices?: Record<string, { input: number; cached?: number; output: number }>
+  mcp_servers?: Record<string, McpServer>
+  bash_default_timeout?: number
+}
+
+export interface Auth {
+  openai?: { api_key: string }
+  anthropic?: { api_key: string }
+  "openai-chat"?: { api_key: string }
+}
+
+export function home(): string {
+  return process.env.FREEHAND_HOME || join(homedir(), ".freehand")
+}
+
+export const paths = {
+  config: () => join(home(), "config.json"),
+  auth: () => join(home(), "auth.json"),
+  sessions: () => join(home(), "sessions"),
+  trash: () => join(home(), "trash"),
+  snapshots: () => join(home(), "snapshots"),
+  skills: () => join(home(), "skills"),
+  commands: () => join(home(), "commands"),
+  agents: () => join(home(), "AGENTS.md"),
+  history: () => join(home(), "history.json"),
+}
+
+function readJson<T>(file: string, fallback: T): T {
+  try {
+    return JSON.parse(readFileSync(file, "utf8")) as T
+  } catch {
+    return fallback
+  }
+}
+
+// Written to a temp file and renamed so a crash never leaves half a file behind.
+export function writeJson(file: string, value: unknown, mode = 0o644): void {
+  mkdirSync(dirname(file), { recursive: true })
+  const tmp = `${file}.${process.pid}.tmp`
+  writeFileSync(tmp, JSON.stringify(value, null, 2) + "\n", { mode })
+  renameSync(tmp, file)
+  if (mode !== 0o644) chmodSync(file, mode)
+}
+
+export function loadConfig(): Config {
+  return readJson<Config>(paths.config(), {})
+}
+
+export function saveConfig(config: Config): void {
+  writeJson(paths.config(), config)
+}
+
+export function updateConfig(patch: Partial<Config>): Config {
+  const next = { ...loadConfig(), ...patch }
+  saveConfig(next)
+  return next
+}
+
+export function loadAuth(): Auth {
+  return readJson<Auth>(paths.auth(), {})
+}
+
+export function saveAuth(auth: Auth): void {
+  writeJson(paths.auth(), auth, 0o600)
+}
+
+export const ENV_KEYS: Record<ProviderName, string> = {
+  openai: "OPENAI_API_KEY",
+  anthropic: "ANTHROPIC_API_KEY",
+  "openai-chat": "OPENAI_API_KEY",
+}
+
+export const DEFAULT_MODELS: Record<ProviderName, string> = {
+  openai: "gpt-5",
+  anthropic: "claude-sonnet-4-5",
+  "openai-chat": "gpt-5",
+}
+
+export interface Credential {
+  provider: ProviderName
+  source: "env" | "saved" | "none"
+  key: string
+  envName?: string
+}
+
+export function credentialFor(provider: ProviderName, config = loadConfig(), env = process.env): Credential {
+  const envName = provider === "openai-chat" ? config.api_key_env || ENV_KEYS[provider] : ENV_KEYS[provider]
+  const fromEnv = env[envName]
+  if (fromEnv) return { provider, source: "env", key: fromEnv, envName }
+  const saved = loadAuth()[provider]?.api_key
+  if (saved) return { provider, source: "saved", key: saved }
+  return { provider, source: "none", key: "", envName }
+}
+
+// The first credential that exists decides the provider when config does not.
+export function defaultProvider(config = loadConfig(), env = process.env): ProviderName {
+  if (config.provider) return config.provider
+  for (const p of ["openai", "anthropic"] as const) {
+    if (credentialFor(p, config, env).source !== "none") return p
+  }
+  return "openai"
+}
+
+export function ensureHome(): void {
+  if (!existsSync(home())) mkdirSync(home(), { recursive: true, mode: 0o700 })
+}
