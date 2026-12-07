@@ -482,7 +482,7 @@ export class Ui {
 
   private setModel(model: string): void {
     const meta = this.session.meta
-    const provider: ProviderName = /^claude/i.test(model) ? "anthropic" : meta.provider === "anthropic" ? "openai" : meta.provider
+    const provider: ProviderName = meta.provider === "copilot" ? "copilot" : /^claude/i.test(model) ? "anthropic" : meta.provider === "anthropic" ? "openai" : meta.provider
     meta.model = model
     if (provider !== meta.provider) {
       const next = this.opts.makeProvider(provider)

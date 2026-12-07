@@ -47,6 +47,8 @@ export class ProviderError extends Error {
   }
 }
 
+class CopilotAuthError extends ProviderError {}
+
 const IMAGE_TYPES: Record<string, string> = {
   ".png": "image/png",
   ".jpg": "image/jpeg",
@@ -345,16 +347,39 @@ export function toChatMessages(system: string, messages: Message[]): unknown[] {
 export function openaiChat(
   cred: Credential,
   base: string,
-  opts: { name?: Provider["name"]; headers?: Record<string, string> } = {},
+  opts: {
+    name?: Provider["name"]
+    headers?: Record<string, string>
+    getKey?: (signal?: AbortSignal) => Promise<string>
+    getBase?: (signal?: AbortSignal) => Promise<string>
+    invalidateKey?: () => void
+  } = {},
 ): Provider {
   const root = base.replace(/\/$/, "")
   const extra = opts.headers ?? {}
+  async function headers(signal?: AbortSignal): Promise<Record<string, string>> {
+    const key = opts.getKey ? await opts.getKey(signal) : cred.key
+    return key ? { authorization: `Bearer ${key}`, ...extra } : { ...extra }
+  }
+  async function authenticated<T>(fn: () => Promise<T>): Promise<T> {
+    try {
+      return await fn()
+    } catch (error) {
+      if (!(error instanceof ProviderError) || error instanceof CopilotAuthError || error.status !== 401 || !opts.invalidateKey) throw error
+      opts.invalidateKey()
+      return fn()
+    }
+  }
   return {
     name: opts.name ?? "openai-chat",
     async models() {
-      const res = await fetch(`${root}/models`, { headers: { authorization: `Bearer ${cred.key}`, ...extra } })
-      const body = (await res.json()) as { data?: { id: string }[] }
-      return (body.data ?? []).map((m) => m.id).sort()
+      return authenticated(async () => {
+        const requestRoot = opts.getBase ? await opts.getBase() : root
+        const res = await fetch(`${requestRoot}/models`, { headers: await headers() })
+        if (!res.ok) throw new ProviderError(`Models request failed: ${res.status} ${res.statusText}`, res.status)
+        const body = (await res.json()) as { data?: { id: string }[] }
+        return (body.data ?? []).map((m) => m.id).sort()
+      })
     },
     async complete(req) {
       const body: Record<string, unknown> = {
@@ -365,8 +390,12 @@ export function openaiChat(
         stream_options: { include_usage: true },
       }
       if (req.effort) body.reasoning_effort = req.effort
-      const headers: Record<string, string> = cred.key ? { authorization: `Bearer ${cred.key}`, ...extra } : { ...extra }
-      const res = await withRetry(() => post(`${root}/chat/completions`, headers, body, req.signal), req.signal)
+      const res = await authenticated(() =>
+        withRetry(async () => {
+          const requestRoot = opts.getBase ? await opts.getBase(req.signal) : root
+          return post(`${requestRoot}/chat/completions`, await headers(req.signal), body, req.signal)
+        }, req.signal),
+      )
       let text = ""
       const acc = new Map<number, { id: string; name: string; args: string }>()
       let usage: Usage = { input: 0, cached: 0, output: 0 }
@@ -403,6 +432,91 @@ export function openaiChat(
   }
 }
 
+function copilot(cred: Credential, base?: string): Provider {
+  if (cred.key.startsWith("github_pat_")) {
+    let apiBase: string | undefined
+    async function getBase(signal?: AbortSignal): Promise<string> {
+      if (base) return base.replace(/\/$/, "")
+      if (apiBase) return apiBase
+      const response = await withRetry(async () => {
+        const res = await fetch("https://api.github.com/copilot_internal/user", {
+          headers: { authorization: `token ${cred.key}`, accept: "application/json" },
+          signal,
+        })
+        if (!res.ok) {
+          const hint = res.status === 403 || res.status === 404
+            ? " Check Copilot access and the token's Copilot Requests permission."
+            : ""
+          throw new CopilotAuthError(`Copilot account lookup failed: ${res.status} ${res.statusText}.${hint}`, res.status)
+        }
+        return res
+      }, signal)
+      const data: unknown = await response.json()
+      if (typeof data !== "object" || data === null || !("endpoints" in data) ||
+        typeof data.endpoints !== "object" || data.endpoints === null || !("api" in data.endpoints) ||
+        typeof data.endpoints.api !== "string") {
+        throw new CopilotAuthError("Copilot account lookup returned no API endpoint")
+      }
+      let url: URL
+      try {
+        url = new URL(data.endpoints.api)
+      } catch {
+        throw new CopilotAuthError("Copilot account lookup returned an invalid API endpoint")
+      }
+      if (url.protocol !== "https:" || url.username || url.password || url.port || url.search || url.hash ||
+        (url.hostname !== "githubcopilot.com" && !url.hostname.endsWith(".githubcopilot.com"))) {
+        throw new CopilotAuthError("Copilot account lookup returned an untrusted API endpoint")
+      }
+      apiBase = url.href.replace(/\/$/, "")
+      return apiBase
+    }
+    return openaiChat(cred, base || "https://api.githubcopilot.com", {
+      name: "copilot",
+      headers: {
+        "copilot-integration-id": "copilot-developer-cli",
+        "editor-version": "freehand-tui/0.1.0",
+        "openai-intent": "conversation-agent",
+      },
+      getBase,
+    })
+  }
+  let session: { token: string; expiresAt: number } | undefined
+  async function getKey(signal?: AbortSignal): Promise<string> {
+    if (session && session.expiresAt > Date.now() + 60_000) return session.token
+    const res = await withRetry(async () => {
+      const response = await fetch("https://api.github.com/copilot_internal/v2/token", {
+        headers: {
+          authorization: `token ${cred.key}`,
+          accept: "application/json",
+          "editor-version": "freehand-tui/0.1.0",
+        },
+        signal,
+      })
+      if (!response.ok) throw new CopilotAuthError(`Copilot token exchange failed: ${response.status} ${response.statusText}`, response.status)
+      return response
+    }, signal)
+    const data: unknown = await res.json()
+    if (
+      typeof data !== "object" || data === null ||
+      !("token" in data) || typeof data.token !== "string" || !data.token ||
+      !("expires_at" in data) || typeof data.expires_at !== "number" || !Number.isFinite(data.expires_at) ||
+      data.expires_at * 1000 <= Date.now()
+    ) throw new ProviderError("Copilot token exchange returned an invalid or expired token")
+    session = { token: data.token, expiresAt: data.expires_at * 1000 }
+    return session.token
+  }
+  return openaiChat(cred, base || "https://api.githubcopilot.com", {
+    name: "copilot",
+    headers: {
+      "copilot-integration-id": "copilot-developer-cli",
+      "editor-version": "freehand-tui/0.1.0",
+      "openai-intent": "conversation-agent",
+    },
+    getKey,
+    invalidateKey: () => { session = undefined },
+  })
+}
+
 export function createProvider(
   name: ProviderName,
   cred: Credential,
@@ -420,14 +534,7 @@ export function createProvider(
     })
   }
   if (name === "copilot") {
-    return openaiChat(cred, opts.apiBase || "https://api.githubcopilot.com", {
-      name,
-      headers: {
-        "copilot-integration-id": "copilot-developer-cli",
-        "editor-version": "freehand-tui/0.1.0",
-        "openai-intent": "conversation-agent",
-      },
-    })
+    return copilot(cred, opts.apiBase)
   }
   return openaiResponses(cred, opts.apiBase)
 }

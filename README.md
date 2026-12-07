@@ -21,6 +21,14 @@ node dist/cli.js -p "task"        # headless (--json, or "-" to read stdin)
 - HTML export, `status`, `check`, `models`, `stats`, `doctor`, `gc`, `update`
 - Interactive TUI: slash commands, pickers, history, find, `/copy`, `/export`, login
 
+## GitHub Copilot
+
+1. Enable GitHub Copilot on your account. Create a [fine-grained personal access token](https://github.com/settings/personal-access-tokens/new) with the account permission **Copilot Requests** enabled. Use a short expiration and only the permissions you need.
+2. Run `node dist/cli.js login copilot` and paste the token at the hidden prompt. Alternatively, set `COPILOT_GITHUB_TOKEN` in your environment without putting the token in shell history.
+3. Run `node dist/cli.js --provider copilot -p "Say hello"`. Usage counts against your Copilot allowance.
+
+For fine-grained tokens, the provider looks up the account's Copilot API endpoint and sends the token to that endpoint. OAuth tokens are exchanged for short-lived Copilot tokens. Both flows use GitHub's internal endpoints, which are not documented public APIs and may change. A custom `--api-base` receives the provider credential (the fine-grained token itself, or the short-lived token for OAuth). The supported Copilot SDK runs its own agent runtime instead of this harness.
+
 ## Not ported
 
 Web UI, desktop app, ACP, Bedrock/Azure/Vertex providers, ChatGPT sign-in, vim mode, model metadata catalogs. Default models and prices are approximations.

@@ -67,6 +67,84 @@ test("openrouter and copilot credentials and providers", () => {
   assert.equal(createProvider("openrouter", credentialFor("openrouter", {}, env)).name, "openrouter")
 })
 
+test("copilot exchanges and refreshes credentials for models and chat", async (t) => {
+  const requests: { url: string; authorization: string | null }[] = []
+  let exchanges = 0
+  let chats = 0
+  let now = Date.now()
+  t.mock.method(Date, "now", () => now)
+  t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
+    const url = String(input)
+    const authorization = new Headers(init?.headers).get("authorization")
+    requests.push({ url, authorization })
+    if (url === "https://api.github.com/copilot_internal/v2/token") {
+      return Response.json({ token: `session-${++exchanges}`, expires_at: Date.now() / 1000 + 3600 })
+    }
+    if (url.endsWith("/models")) return Response.json({ data: [{ id: "model" }] })
+    if (chats++ === 0) return new Response("expired", { status: 401 })
+    return new Response('data: {"choices":[{"delta":{"content":"hello"}}]}\n\ndata: [DONE]\n\n')
+  })
+  const provider = createProvider("copilot", { provider: "copilot", source: "env", key: "github-key" }, { apiBase: "https://example.test" })
+  assert.deepEqual(await provider.models!(), ["model"])
+  const reply = await provider.complete({ model: "model", system: "system", messages: [] })
+  assert.equal(reply.text, "hello")
+  assert.deepEqual(requests.map((r) => r.authorization), [
+    "token github-key", "Bearer session-1", "Bearer session-1", "token github-key", "Bearer session-2",
+  ])
+  assert.equal(exchanges, 2)
+  now += 3_600_000
+  assert.deepEqual(await provider.models!(), ["model"])
+  assert.equal(exchanges, 3)
+  assert.equal(requests.at(-1)?.authorization, "Bearer session-3")
+})
+
+test("copilot uses the account endpoint directly for fine-grained tokens", async (t) => {
+  const requests: { url: string; authorization: string | null }[] = []
+  t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
+    const url = String(input)
+    requests.push({ url, authorization: new Headers(init?.headers).get("authorization") })
+    if (url === "https://api.github.com/copilot_internal/user") {
+      return Response.json({ endpoints: { api: "https://api.individual.githubcopilot.com" } })
+    }
+    if (url.endsWith("/models")) return Response.json({ data: [{ id: "model" }] })
+    return new Response('data: {"choices":[{"delta":{"content":"hello"}}]}\n\ndata: [DONE]\n\n')
+  })
+  const provider = createProvider("copilot", { provider: "copilot", source: "env", key: "github_pat_test" })
+  assert.deepEqual(await provider.models!(), ["model"])
+  assert.equal((await provider.complete({ model: "model", system: "system", messages: [] })).text, "hello")
+  assert.deepEqual(requests, [
+    { url: "https://api.github.com/copilot_internal/user", authorization: "token github_pat_test" },
+    { url: "https://api.individual.githubcopilot.com/models", authorization: "Bearer github_pat_test" },
+    { url: "https://api.individual.githubcopilot.com/chat/completions", authorization: "Bearer github_pat_test" },
+  ])
+})
+
+test("copilot rejects untrusted account endpoints and reports access errors", async (t) => {
+  let calls = 0
+  t.mock.method(globalThis, "fetch", async () => {
+    calls++
+    return calls === 1
+      ? Response.json({ endpoints: { api: "https://githubcopilot.com.attacker.test" } })
+      : new Response("", { status: 404 })
+  })
+  const provider = createProvider("copilot", { provider: "copilot", source: "env", key: "github_pat_test" })
+  await assert.rejects(provider.models!(), /untrusted API endpoint/)
+  await assert.rejects(provider.models!(), /404.*Copilot Requests permission/)
+  assert.equal(calls, 2)
+})
+
+test("copilot surfaces token exchange failures and rejects invalid responses", async (t) => {
+  let calls = 0
+  t.mock.method(globalThis, "fetch", async () => {
+    calls++
+    return calls === 1 ? new Response("", { status: 403 }) : Response.json({ token: "bad" })
+  })
+  const provider = createProvider("copilot", { provider: "copilot", source: "env", key: "github-key" })
+  await assert.rejects(provider.models!(), /Copilot token exchange failed: 403/)
+  await assert.rejects(provider.models!(), /invalid or expired token/)
+  assert.equal(calls, 2)
+})
+
 test("bash runs, times out, detaches", async () => {
   const ok = await runBash({ command: "echo hi; exit 3", cwd: tmp })
   assert.match(ok.output, /hi[\s\S]*\[exit 3\]/)
