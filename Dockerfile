@@ -15,8 +15,9 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci && npx scriptc --version
 
-# scriptc type-checks tui's sources with the project tsconfig.json, so use the
-# variant without noUncheckedIndexedAccess
+# scriptc type-checks tui's sources with the project tsconfig.json, while
+# src/tsconfig.json extends tsconfig.native.json.
+COPY tsconfig.native.json ./tsconfig.native.json
 COPY tsconfig.native.json ./tsconfig.json
 COPY src ./src
 RUN npm run build:native
