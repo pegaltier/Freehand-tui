@@ -57,6 +57,34 @@ With `--json`, each event is written to stdout as one JSON object per line:
 node dist/cli.js -p "list the TypeScript files" --json
 ```
 
+## Keys
+
+Keys in the message box, while Freehand is running:
+
+| Key | Action |
+| --- | --- |
+| Enter | Send (while the model works, the message is delivered at its next step) |
+| Alt+Enter, Ctrl-J | New line |
+| ↑ ↓ | Go through what you sent |
+| ↑ on empty input, while busy | Take back the last queued message |
+| Ctrl-R | Search what you sent |
+| Ctrl-F | Find words in the conversation (Enter: older) |
+| Alt-↑ Alt-↓ | Previous / next message of yours |
+| Ctrl-Y | Complete a `/command` or `@file` being typed |
+| PgUp PgDn End | Scroll / back to newest |
+| Alt-P | Switch model |
+| Ctrl-L | Redraw |
+| Ctrl-G | Write the message in `$VISUAL` or `$EDITOR` |
+| Ctrl-Z | Suspend (`fg` brings it back) |
+| Esc, Ctrl-C | Stop the turn |
+| Esc Esc | Clear the input, or rewind |
+| Ctrl-V | Paste an image |
+| Ctrl-O | Show commands' output in full |
+| Ctrl-D | Quit |
+| `!cmd` / `!!cmd` | Run a command and share it / without sharing |
+
+Tab is not used for completion: in tui 0.4 the focus system takes Tab before the message box sees it, so completion uses Ctrl-Y instead. Ctrl-I is not used either, because it sends the same byte as Tab.
+
 ## Providers and credentials
 
 | Provider | Login command | Environment variable |

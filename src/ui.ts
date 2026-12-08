@@ -839,14 +839,15 @@ export class Ui {
       return this.recall(-1)
     }
     if (key.name === "down" && !key.alt && !key.ctrl) return this.recall(1)
-    if (key.name === "tab") return this.complete()
+    // if (key.name === "tab") return this.complete() (tui v.0.4.0 does not support tab key detection)
+    if (key.ctrl && !key.alt && key.name === "char" && key.text === "y") return this.complete()
     return false
   }
 
   private quitPending = false
   pickerValue = ""
 
-  /** Tab completes the slash command or @file being typed. */
+  /** Ctrl-Y completes the slash command or @file being typed. */
   private complete(): boolean {
     const slash = /^\/(\S*)$/.exec(this.draft)
     if (slash) {
@@ -1115,12 +1116,12 @@ export class Ui {
     if (slash) {
       const names = this.slashNames().filter((n) => n.startsWith(slash[1]!))
       const shown = names.slice(0, 8).map((n) => `/${n}`).join("  ")
-      return names.length ? `${shown}   (Tab completes)` : `no command /${slash[1]}`
+      return names.length ? `${shown}   (Ctrl-Y completes)` : `no command /${slash[1]}`
     }
     const at = /@(\S*)$/.exec(this.draft)
     if (at) {
       const m = this.fileMatches(at[1]!)
-      if (m.length) return m.join("  ") + "   (Tab completes)"
+      if (m.length) return m.join("  ") + "   (Ctrl-Y completes)"
     }
     return "? keys · Ctrl-O output · Esc stops"
   }
