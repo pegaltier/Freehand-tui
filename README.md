@@ -142,6 +142,10 @@ Native builds:
 - `npm run build:native` compiles `src/cli.ts` to `dist/freehand` with scriptc. Release builds use the native tsconfig; see `.github/workflows/release.yml`.
 - On Windows, use `npm run build:native:windows`, which uses `src/windows.ts` and `ffi/windows.json`.
 - The Linux release is built in Docker: `docker build --target build -t freehand-build .`
+- On Debian/Ubuntu hosts, install the minimal clang package with:
+  ```sh
+  sudo apt install -y --no-install-recommends clang
+  ```
 
 ## License
 
