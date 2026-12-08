@@ -4,9 +4,17 @@
   "description": "Freehand in TypeScript: an agent harness that leaves the decisions to the model, with a terminal UI built on tui.",
   "license": "MIT",
   "type": "module",
-  "bin": { "freehand": "./dist/cli.js" },
-  "files": ["dist", "README.md", "LICENSE"],
-  "engines": { "node": ">=24" },
+  "bin": {
+    "freehand": "./dist/cli.js"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=24"
+  },
   "scripts": {
     "build": "tsc -p tsconfig.build.json && node scripts/postbuild.mjs",
     "typecheck": "tsc --noEmit",
@@ -15,6 +23,12 @@
     "build:native": "scriptc build src/cli.ts -o dist/freehand",
     "build:native:windows": "scriptc build src/windows.ts --ffi ffi/windows.json -o dist/freehand.exe"
   },
-  "dependencies": { "tui": "^0.3.0" },
-  "devDependencies": { "@types/node": "^26.0.0", "scriptc": "^0.5.1", "typescript": "^7.0.2" }
+  "dependencies": {
+    "tui": "^0.4.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.0.0",
+    "scriptc": "^0.5.1",
+    "typescript": "^7.0.2"
+  }
 }
