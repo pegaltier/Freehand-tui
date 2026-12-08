@@ -34,7 +34,7 @@ node dist/cli.js -p "task"        # headless (--json, or "-" to read stdin)
 - Sessions: continue, resume, fork, rewind, delete to trash; snapshots with diff and undo (shadow git repo)
 - AGENTS.md/CLAUDE.md, skills, user commands, MCP client (`mcp add|remove|list|tools|call`)
 - HTML export, `status`, `check`, `models`, `stats`, `doctor`, `gc`, `update`
-- Interactive TUI: slash commands, pickers, history, find, `/copy`, `/export`, login
+- Interactive TUI: immediate prompt and progress feedback, slash commands, pickers, history, find, `/copy`, `/export`, login
 
 ## GitHub Copilot
 

@@ -76,7 +76,7 @@ export class Agent {
     const { session } = this
     const { hooks, signal } = opts
     const images = opts.images ?? []
-    const snapshot = session.snapshots.take()
+    const snapshot = await session.snapshots.takeAsync()
 
     this.emit(hooks, {
       t: "turn",
@@ -202,7 +202,7 @@ export class Agent {
           at: Date.now(),
           text: q,
           images: [],
-          snapshot: session.snapshots.take(),
+          snapshot: await session.snapshots.takeAsync(),
           transcriptLen: session.transcript.messages.length - 1,
         })
       }

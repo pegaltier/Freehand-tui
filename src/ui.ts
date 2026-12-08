@@ -114,6 +114,7 @@ export class Ui {
   private exitCode = 0
   private tick: NodeJS.Timeout | null = null
   private turnStart = 0
+  private pendingTurn: Extract<Event, { t: "turn" }> | null = null
   private lastLines: string[] = []
 
   constructor(opts: UiOptions) {
@@ -249,6 +250,7 @@ export class Ui {
     this.scroll = 0
     this.turnStart = Date.now()
     this.abort = new AbortController()
+    this.pendingTurn = { t: "turn", at: this.turnStart, text, images, snapshot: null, transcriptLen: this.session.transcript.messages.length }
     const hooks: Hooks = {
       onText: (d) => {
         this.streaming += d
@@ -269,6 +271,7 @@ export class Ui {
         this.redrawFn()
       },
       onEvent: (e) => {
+        if (e.t === "turn") this.pendingTurn = null
         if (e.t === "assistant") {
           this.streaming = ""
           if (this.thinking && loadConfig().show_thinking) {
@@ -284,6 +287,8 @@ export class Ui {
       },
     }
     try {
+      this.redrawFn()
+      await new Promise<void>((resolve) => setImmediate(resolve))
       await this.agent.run(text, { images, signal: this.abort.signal, hooks })
     } catch (e) {
       this.note(`Error: ${e instanceof Error ? e.message : String(e)}`)
@@ -292,6 +297,7 @@ export class Ui {
       this.running = null
       this.streaming = ""
       this.thinking = ""
+      this.pendingTurn = null
       this.abort = null
       const took = Date.now() - this.turnStart
       const mode = loadConfig().notify ?? "bell"
@@ -908,7 +914,7 @@ export class Ui {
     const s = frame.styles
     switch (role) {
       case "user":
-        return s.style(t.primary)
+        return s.style({ fg: this.themeName === "auto" ? 4 : this.themeName === "light" ? "#1d4ed8" : "#6cb6ff" })
       case "muted":
       case "note":
         return s.style(t.muted)
@@ -927,9 +933,9 @@ export class Ui {
   private layout(frame: Frame, width: number): Line[] {
     const events = this.session.events
     const live = this.streaming.length + this.liveOutput.length + (this.running ? 1 : 0) + (this.busy ? 1 : 0)
-    const key = [events.length, live, this.expanded, width, this.themeName, this.find?.query ?? "", this.session.meta.id].join("|")
+    const key = [events.length, live, this.pendingTurn?.text ?? "", this.pendingTurn?.images.length ?? 0, this.expanded, width, this.themeName, this.find?.query ?? "", this.session.meta.id].join("|")
     if (!this.cache || this.cache.key !== key) {
-      const rows = rowsFor(events, { expanded: this.expanded, width, showThinking: loadConfig().show_thinking ?? false })
+      const rows = rowsFor(this.pendingTurn ? [...events, this.pendingTurn] : events, { expanded: this.expanded, width, showThinking: loadConfig().show_thinking ?? false })
       if (this.streaming) {
         rows.push({ role: "plain", text: "" })
         rows.push({ role: "assistant", markdown: this.streaming })
@@ -999,19 +1005,20 @@ export class Ui {
     // status row
     const muted = frame.styles.style(frame.theme.muted)
     let line = ""
-    if (this.toast) line = this.toast
-    else if (this.busy) {
+    if (this.busy) {
       const spin = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"[Math.floor(frame.time / 100) % 10]
       if (this.running) {
         line = `${spin} ${this.running.command.split("\n")[0]!.slice(0, Math.max(10, width - 30))} · ${formatDuration(Date.now() - this.running.since)}`
-      } else line = `${spin} ${this.thinking ? "thinking" : "working"} · ${formatDuration(Date.now() - this.turnStart)}`
+      } else line = `${spin} Thinking… · ${formatDuration(Date.now() - this.turnStart)}`
       if (this.agent.queuedCount) line += ` · ${this.agent.queuedCount} queued`
-    } else if (this.images.length) line = `${this.images.length} image${this.images.length > 1 ? "s" : ""} attached`
+      if (this.toast && !this.toast.startsWith("queued (")) line += ` · ${this.toast}`
+    } else if (this.toast) line = this.toast
+    else if (this.images.length) line = `${this.images.length} image${this.images.length > 1 ? "s" : ""} attached`
     else {
       const hint = this.hint()
       line = hint
     }
-    drawText(frame, 0, status.y, truncate(line, width), muted)
+    drawText(frame, 0, status.y, truncate(line, width), this.busy ? frame.styles.style(frame.theme.primary) : muted)
 
     // input area
     if (picker) {

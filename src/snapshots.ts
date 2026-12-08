@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process"
+import { execFile, execFileSync } from "node:child_process"
 import { existsSync, mkdirSync } from "node:fs"
 import { join } from "node:path"
 import { paths } from "./config.ts"
@@ -14,23 +14,41 @@ export class Snapshots {
     this.cwd = cwd
   }
 
+  private gitEnvironment() {
+    return {
+      ...process.env,
+      GIT_CONFIG_GLOBAL: "/dev/null",
+      GIT_CONFIG_SYSTEM: "/dev/null",
+      GIT_AUTHOR_NAME: "freehand",
+      GIT_AUTHOR_EMAIL: "freehand@localhost",
+      GIT_COMMITTER_NAME: "freehand",
+      GIT_COMMITTER_EMAIL: "freehand@localhost",
+    }
+  }
+
   private git(args: string[], input?: string): string {
     return execFileSync("git", ["--git-dir", this.gitDir, "--work-tree", this.cwd, ...args], {
       cwd: this.cwd,
-      input,
       encoding: "utf8",
       maxBuffer: 256 * 1024 * 1024,
+      env: this.gitEnvironment(),
+      input,
       stdio: ["pipe", "pipe", "pipe"],
-      env: {
-        ...process.env,
-        GIT_CONFIG_GLOBAL: "/dev/null",
-        GIT_CONFIG_SYSTEM: "/dev/null",
-        GIT_AUTHOR_NAME: "freehand",
-        GIT_AUTHOR_EMAIL: "freehand@localhost",
-        GIT_COMMITTER_NAME: "freehand",
-        GIT_COMMITTER_EMAIL: "freehand@localhost",
-      },
     }).trim()
+  }
+
+  private gitAsync(args: string[]): Promise<string> {
+    return new Promise((resolve, reject) => {
+      execFile("git", ["--git-dir", this.gitDir, "--work-tree", this.cwd, ...args], {
+        cwd: this.cwd,
+        encoding: "utf8",
+        maxBuffer: 256 * 1024 * 1024,
+        env: this.gitEnvironment(),
+      }, (error, stdout) => {
+        if (error) reject(error)
+        else resolve(stdout.trim())
+      })
+    })
   }
 
   private ready(): void {
@@ -47,6 +65,23 @@ export class Snapshots {
       // The project's own .gitignore keeps node_modules and build output out of the snapshot.
       this.git(["add", "-A", "--", "."])
       return this.git(["write-tree"])
+    } catch {
+      return null
+    }
+  }
+
+  /** Takes a snapshot without blocking the interactive UI. */
+  async takeAsync(): Promise<string | null> {
+    try {
+      if (!existsSync(join(this.gitDir, "HEAD"))) {
+        mkdirSync(this.gitDir, { recursive: true })
+        await new Promise<void>((resolve, reject) => {
+          execFile("git", ["init", "--quiet", "--bare", this.gitDir], (error) => error ? reject(error) : resolve())
+        })
+        await this.gitAsync(["config", "core.excludesFile", join(this.gitDir, "exclude")])
+      }
+      await this.gitAsync(["add", "-A", "--", "."])
+      return await this.gitAsync(["write-tree"])
     } catch {
       return null
     }

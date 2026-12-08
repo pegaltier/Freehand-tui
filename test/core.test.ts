@@ -5,6 +5,7 @@ import type { AddressInfo } from "node:net"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { test } from "node:test"
+import { createTestApp } from "tui"
 
 const tmp = mkdtempSync(join(tmpdir(), "fh-"))
 process.env.FREEHAND_HOME = join(tmp, "home")
@@ -19,6 +20,8 @@ const { main } = await import("../src/cli.ts")
 const { credentialFor } = await import("../src/config.ts")
 const { createProvider } = await import("../src/providers.ts")
 const { toAnthropicMessages, toChatMessages } = await import("../src/providers.ts")
+const { Session } = await import("../src/session.ts")
+const { Ui } = await import("../src/ui.ts")
 
 test("cost and meter", () => {
   assert.equal(costOf("gpt-5", { input: 1_000_000, cached: 0, output: 0 }), 1.25)
@@ -192,6 +195,61 @@ test("view model folds commands into one line", () => {
   assert.ok(rows.some((r) => r.role === "fail"))
   assert.equal(classify("git diff"), "read")
   assert.equal(closest("modle", ["model", "mcp"]), "model")
+})
+
+test("submitted prompt and animated progress appear while the snapshot is pending", async () => {
+  const work = mkdtempSync(join(tmp, "ui-"))
+  writeFileSync(join(work, "file.txt"), "before")
+  const session = Session.create({ cwd: work, provider: "openai-chat", model: "test" })
+  const snapshot = session.snapshots.takeAsync.bind(session.snapshots)
+  let releaseSnapshot!: () => void
+  const gate = new Promise<void>((resolve) => { releaseSnapshot = resolve })
+  session.snapshots.takeAsync = async () => {
+    await gate
+    return snapshot()
+  }
+  let finishReply!: () => void
+  let started!: () => void
+  const providerStarted = new Promise<void>((resolve) => { started = resolve })
+  const replyGate = new Promise<void>((resolve) => { finishReply = resolve })
+  const ui = new Ui({
+    session,
+    makeProvider: () => ({
+      name: "openai-chat",
+      complete: async () => {
+        started()
+        await replyGate
+        return { text: "Done", calls: [], usage: { input: 0, cached: 0, output: 0 } }
+      },
+    }),
+  })
+  const app = createTestApp({ view: (frame) => ui["view"](frame), keys: (key, frame) => ui["keys"](key, frame), theme: ui.theme, columns: 80, rows: 15 })
+  ui["redrawFn"] = () => app.frame.redraw()
+  app.type("Please check the file")
+  app.press("enter")
+  app.settle()
+  const prompt = app.find("› Please check the file")
+  assert.ok(prompt)
+  assert.equal(app.cell(prompt.x, prompt.y).fg, 4)
+  assert.ok(app.find("Thinking…"))
+  const statusBefore = app.screen().find((line) => line.includes("Thinking…"))
+  app.advance(250)
+  ui["redrawFn"]()
+  app.settle()
+  assert.notEqual(app.screen().find((line) => line.includes("Thinking…")), statusBefore)
+  assert.equal(session.events.length, 0)
+
+  releaseSnapshot()
+  await providerStarted
+  app.settle()
+  assert.equal(app.screen().filter((line) => line.includes("Please check the file")).length, 1)
+  assert.ok(session.turns()[0]?.event.snapshot)
+  finishReply()
+  await new Promise<void>((resolve) => setImmediate(resolve))
+  app.settle()
+  assert.equal(ui.busy, false)
+  assert.ok(app.find("Done"))
+  assert.equal(app.find("Thinking…"), null)
 })
 
 test("user commands and export", () => {
