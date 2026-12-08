@@ -67,6 +67,36 @@ test("openrouter and copilot credentials and providers", () => {
   assert.equal(createProvider("openrouter", credentialFor("openrouter", {}, env)).name, "openrouter")
 })
 
+test("provider reads non-iterable response streams across chunk boundaries", async (t) => {
+  const bytes = new TextEncoder().encode('data: {"choices":[{"delta":{"content":"hé"}}]}\r\n\r\ndata: [DONE]\r\n\r\n')
+  const unicode = bytes.indexOf(0xc3)
+  const cr = bytes.indexOf(0x0d)
+  let cancelled = false
+  const stream = new ReadableStream<Uint8Array>({
+    start(controller) {
+      controller.enqueue(bytes.slice(0, unicode + 1))
+      controller.enqueue(bytes.slice(unicode + 1, cr + 1))
+      controller.enqueue(bytes.slice(cr + 1))
+    },
+    cancel() { cancelled = true },
+  })
+  Object.defineProperty(stream, Symbol.asyncIterator, { value: undefined })
+  t.mock.method(globalThis, "fetch", async () => new Response(stream))
+  const provider = createProvider("openai-chat", { provider: "openai-chat", source: "env", key: "key" }, { apiBase: "https://example.test" })
+  const deltas: string[] = []
+  const reply = await provider.complete({ model: "model", system: "system", messages: [], onText: (delta) => deltas.push(delta) })
+  assert.equal(reply.text, "hé")
+  assert.deepEqual(deltas, ["hé"])
+  assert.equal(cancelled, true)
+  assert.equal(stream.locked, false)
+})
+
+test("provider reports a missing streaming response body", async (t) => {
+  t.mock.method(globalThis, "fetch", async () => new Response(null, { status: 204 }))
+  const provider = createProvider("openai-chat", { provider: "openai-chat", source: "env", key: "key" }, { apiBase: "https://example.test" })
+  await assert.rejects(provider.complete({ model: "model", system: "system", messages: [] }), /Streaming response has no body/)
+})
+
 test("copilot exchanges and refreshes credentials for models and chat", async (t) => {
   const requests: { url: string; authorization: string | null }[] = []
   let exchanges = 0

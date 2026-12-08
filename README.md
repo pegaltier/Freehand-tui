@@ -48,4 +48,4 @@ Web UI, desktop app, ACP, Bedrock/Azure/Vertex providers, ChatGPT sign-in, vim m
 
 ## Development
 
-`npm run typecheck`, `npm test`, `npm run build`.
+`npm run typecheck`, `npm test`, `npm run build`. Build the native CLI with `npm run build:native` (or `npm run build:native:windows` on Windows).

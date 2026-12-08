@@ -67,21 +67,37 @@ function loadImage(path: string): { media: string; data: string } | null {
 }
 
 async function* sse(res: Response): AsyncGenerator<{ event: string; data: string }> {
+  if (!res.body) throw new ProviderError("Streaming response has no body", res.status)
+  const reader = res.body.getReader()
   const decoder = new TextDecoder()
   let buffer = ""
-  for await (const chunk of res.body as unknown as AsyncIterable<Uint8Array>) {
-    buffer += decoder.decode(chunk, { stream: true }).replace(/\r\n/g, "\n")
-    let i: number
-    while ((i = buffer.indexOf("\n\n")) >= 0) {
-      const block = buffer.slice(0, i)
-      buffer = buffer.slice(i + 2)
-      let event = "message"
-      const data: string[] = []
-      for (const line of block.split("\n")) {
-        if (line.startsWith("event:")) event = line.slice(6).trim()
-        else if (line.startsWith("data:")) data.push(line.slice(5).replace(/^ /, ""))
+  let done = false
+  try {
+    while (true) {
+      const chunk = await reader.read()
+      if (chunk.done) {
+        done = true
+        break
       }
-      if (data.length) yield { event, data: data.join("\n") }
+      buffer = (buffer + decoder.decode(chunk.value, { stream: true })).replace(/\r\n/g, "\n")
+      let i: number
+      while ((i = buffer.indexOf("\n\n")) >= 0) {
+        const block = buffer.slice(0, i)
+        buffer = buffer.slice(i + 2)
+        let event = "message"
+        const data: string[] = []
+        for (const line of block.split("\n")) {
+          if (line.startsWith("event:")) event = line.slice(6).trim()
+          else if (line.startsWith("data:")) data.push(line.slice(5).replace(/^ /, ""))
+        }
+        if (data.length) yield { event, data: data.join("\n") }
+      }
+    }
+  } finally {
+    try {
+      if (!done) await reader.cancel()
+    } finally {
+      reader.releaseLock()
     }
   }
 }
