@@ -1,21 +1,40 @@
 # freehand-tui
 
-A TypeScript 7 port of [microsoft/FreeHand](https://github.com/microsoft/FreeHand): an agent harness made of a short prompt, one `bash` tool, a model-editable transcript and a meter. The interactive UI uses [tui](https://github.com/vercel-labs/tui) that use [scriptc](https://github.com/vercel-labs/scriptc) to compile TypeScript to native. As a result Freehand-tui is a tiny 5mb executable that starts in 2ms.
+A TypeScript 7 port of [microsoft/FreeHand](https://github.com/microsoft/FreeHand): an agent harness made of a short prompt, one `bash` tool, a model-editable transcript and a meter. The interactive UI is built with [tui](https://github.com/vercel-labs/tui), which uses [scriptc](https://github.com/vercel-labs/scriptc) to compile TypeScript to a native executable. The result is a single native binary of about 7 MB that starts almost instantly.
 
-## Running the Native build
+## Running the native build
 
-- Download the latest build on the release page: https://github.com/pegaltier/Freehand-tui/releases
+Download the latest build from the release page: https://github.com/pegaltier/Freehand-tui/releases
+
+Release assets:
+
+| Platform | Asset |
+| --- | --- |
+| Linux x64 | `freehand-linux-x64` |
+| Linux arm64 | `freehand-linux-arm64` |
+| macOS Apple Silicon | `freehand-macos-arm64` |
+| macOS Intel | `freehand-macos-x64` |
+| Windows x64 | `freehand-windows-x64.exe` |
+
+Verify your download with `SHA256SUMS.txt`, which is published with each release.
 
 - **Linux:** Install the binary as `freeht` and run it from any terminal:
   ```sh
   mkdir -p "$HOME/.local/bin"
   install -m 755 freehand-linux-x64 "$HOME/.local/bin/freeht"
-  chmod +x $HOME/.local/bin/freeht
   freeht
   ```
-  Make sure `$HOME/.local/bin` is on your `PATH`.
-- **Windows:** Open `freehand-windows-x64.exe`.
-- **MacOS:** Open `freehand-macos-x64`.
+  Use `freehand-linux-arm64` on arm64. Make sure `$HOME/.local/bin` is on your `PATH`.
+- **macOS:** Open Terminal, then make the downloaded file executable and run it. Use `freehand-macos-arm64` on Apple Silicon or `freehand-macos-x64` on Intel:
+  ```sh
+  chmod +x freehand-macos-arm64
+  ./freehand-macos-arm64
+  ```
+  Optionally move it to `$HOME/.local/bin/freeht` as in the Linux steps.
+- **Windows:** Run `freehand-windows-x64.exe` from PowerShell or Command Prompt. Double-clicking it opens a console window that closes when the program exits, so start it from a terminal:
+  ```powershell
+  .\freehand-windows-x64.exe
+  ```
 
 ## Running the Node.js build
 
@@ -28,9 +47,31 @@ node dist/cli.js                  # interactive
 node dist/cli.js -p "task"        # headless (--json, or "-" to read stdin)
 ```
 
+After `npm run build` you can also run the package's `freehand` bin entry from this directory with `npm link`.
+
+### Headless JSON output
+
+With `--json`, each event is written to stdout as one JSON object per line:
+
+```sh
+node dist/cli.js -p "list the TypeScript files" --json
+```
+
+## Providers and credentials
+
+| Provider | Login command | Environment variable |
+| --- | --- | --- |
+| `openai` | `login openai` | `OPENAI_API_KEY` |
+| `anthropic` | `login anthropic` | `ANTHROPIC_API_KEY` |
+| `openai-chat` | `login openai-chat` | `OPENAI_API_KEY` by default, or the name given with `--api-key-env VAR`; use `--api-base URL` for a compatible endpoint |
+| `openrouter` | `login openrouter` | `OPENROUTER_API_KEY` |
+| `copilot` | `login copilot` | `COPILOT_GITHUB_TOKEN`, `GH_TOKEN` or `GITHUB_TOKEN` |
+
+`login` saves the key for later use. An environment variable takes precedence over a saved key.
+
 ## Ported
 
-- Providers: OpenAI Responses, Anthropic Messages, OpenAI-compatible Chat Completions, OpenRouter (`OPENROUTER_API_KEY`) and GitHub Copilot (`COPILOT_GITHUB_TOKEN`, `GH_TOKEN` or `GITHUB_TOKEN`) (streaming, retry, images)
+- Providers: OpenAI Responses, Anthropic Messages, OpenAI-compatible Chat Completions, OpenRouter and GitHub Copilot (streaming, retry, images)
 - One bash tool with timeout, detach to a log, output clipping
 - Transcript the model can edit (`transcript.json` is reloaded before every request); meter line after each turn
 - Sessions: continue, resume, fork, rewind, delete to trash; snapshots with diff and undo (shadow git repo)
@@ -44,12 +85,36 @@ node dist/cli.js -p "task"        # headless (--json, or "-" to read stdin)
 2. Run `node dist/cli.js login copilot` and paste the token at the hidden prompt. Alternatively, set `COPILOT_GITHUB_TOKEN` in your environment without putting the token in shell history.
 3. Run `node dist/cli.js --provider copilot -p "Say hello"`. Usage counts against your Copilot allowance.
 
-For fine-grained tokens, the provider looks up the account's Copilot API endpoint and sends the token to that endpoint. OAuth tokens are exchanged for short-lived Copilot tokens. Both flows use GitHub's internal endpoints, which are not documented public APIs and may change. A custom `--api-base` receives the provider credential (the fine-grained token itself, or the short-lived token for OAuth). The supported Copilot SDK runs its own agent runtime instead of this harness.
+For fine-grained tokens, the provider looks up the account's Copilot API endpoint and sends the token to that endpoint. OAuth tokens are exchanged for short-lived Copilot tokens. Both flows use GitHub's internal endpoints, which are not documented public APIs and may change.
+
+## Security
+
+- A custom `--api-base` receives the provider credential: the fine-grained token itself, or the short-lived token for OAuth flows. Only point `--api-base` at endpoints you trust.
+- Prefer environment variables over typing tokens on the command line, so they stay out of shell history.
 
 ## Not ported
 
-Web UI, desktop app, ACP, Bedrock/Azure/Vertex providers, ChatGPT sign-in, vim mode, model metadata catalogs. Default models and prices are approximations.
+- Web UI, desktop app, ACP
+- Bedrock, Azure and Vertex providers
+- ChatGPT sign-in
+- Vim mode
+- Model metadata catalogs. Default models and prices are approximations; see the defaults in `src/config.ts`.
+- The supported Copilot SDK, which runs its own agent runtime instead of this harness
 
 ## Development
 
-`npm run typecheck`, `npm test`, `npm run build`. Build the native CLI with `npm run build:native` (or `npm run build:native:windows` on Windows).
+```sh
+npm run typecheck   # type check
+npm test            # tests
+npm run build       # Node.js build into dist/
+```
+
+Native builds:
+
+- `npm run build:native` compiles `src/cli.ts` to `dist/freehand` with scriptc. Release builds use the native tsconfig; see `.github/workflows/release.yml`.
+- On Windows, use `npm run build:native:windows`, which uses `src/windows.ts` and `ffi/windows.json`.
+- The Linux release is built in Docker: `docker build --target build -t freehand-build .`
+
+## License
+
+MIT. See [LICENSE](LICENSE).
