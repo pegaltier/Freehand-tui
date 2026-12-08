@@ -9,11 +9,13 @@ A TypeScript 7 port of [microsoft/FreeHand](https://github.com/microsoft/FreeHan
 - **Linux:** Install the binary as `freeht` and run it from any terminal:
   ```sh
   mkdir -p "$HOME/.local/bin"
-  install -m 755 dist/freehand-linux-x64 "$HOME/.local/bin/freeht"
+  install -m 755 freehand-linux-x64 "$HOME/.local/bin/freeht"
+  chmod +x $HOME/.local/bin/freeht
   freeht
   ```
   Make sure `$HOME/.local/bin` is on your `PATH`.
 - **Windows:** Open `freehand-windows-x64.exe`.
+- **MacOS:** Open `freehand-macos-x64`.
 
 ## Running the Node.js build
 
