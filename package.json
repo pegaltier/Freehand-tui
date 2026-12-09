@@ -20,15 +20,15 @@
     "typecheck": "tsc --noEmit",
     "test": "node --test --test-reporter=spec \"test/*.test.ts\"",
     "start": "node src/cli.ts",
-    "build:native": "scriptc build src/cli.ts -o dist/freehand",
+    "build:native": "scriptc build src/cli.ts -o dist/freehand --strict",
     "build:native:windows": "scriptc build src/windows.ts --ffi ffi/windows.json -o dist/freehand.exe"
   },
   "dependencies": {
-    "tui": "^0.4.0"
+    "tui": "^0.4.1"
   },
   "devDependencies": {
     "@types/node": "^26.0.0",
-    "scriptc": "^0.5.1",
+    "scriptc": "^0.5.2",
     "typescript": "^7.0.2"
   }
 }
