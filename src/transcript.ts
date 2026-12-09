@@ -106,7 +106,7 @@ export function repair(messages: Message[]): Message[] { // scriptc-allow SC6107
     if (m.role === "assistant") {
       const calls = m.calls.filter((c) => answered.has(c.id))
       for (const c of calls) called.add(c.id)
-      out.push({ ...m, calls })
+      out.push({ role: "assistant", text: m.text, calls })
     } else if (m.role === "tool") {
       if (called.has(m.callId)) out.push(m)
     } else out.push(m)

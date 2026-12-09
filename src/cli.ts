@@ -8,6 +8,7 @@ import {
   DEFAULT_MODELS,
   defaultProvider,
   loadConfig,
+  mergeConfig,
   saveConfig,
   updateConfig,
   type Config,
@@ -121,10 +122,10 @@ function validProvider(p: string | undefined): ProviderName | undefined {
 
 // Command-line flags win over config.json for this run only.
 function runtimeConfig(flags: Flags): Config {
-  const config = loadConfig()
-  if (flags["api-base"]) config.api_base = flags["api-base"]
-  if (flags["api-key-env"]) config.api_key_env = flags["api-key-env"]
-  return config
+  return mergeConfig(loadConfig(), {
+    api_base: flags["api-base"] || undefined,
+    api_key_env: flags["api-key-env"] || undefined,
+  })
 }
 
 export function providerFactory(config: Config) {
@@ -227,16 +228,16 @@ async function mcpCmd(pos: string[], flags: Flags, after: string[]): Promise<num
   }
   if (sub === "add") {
     if (!name) throw new Error("usage: freehand mcp add NAME -- COMMAND [ARGS...]  |  freehand mcp add NAME --url URL")
-    const server: McpServer = {}
-    if (flags.url) server.url = flags.url
-    else {
-      if (!after.length) throw new Error("give a command after `--`, or --url")
-      server.command = after
-    }
+    if (!flags.url && !after.length) throw new Error("give a command after `--`, or --url")
     const kv = (items?: string[]) => Object.fromEntries((items ?? []).map((s) => [s.slice(0, s.indexOf("=")), s.slice(s.indexOf("=") + 1)]))
-    if (flags.header?.length) server.headers = kv(flags.header)
-    if (flags.env?.length) server.env = kv(flags.env)
-    if (flags.persistent) server.persistent = true
+    // One literal, so every server lists its keys in the same order.
+    const server: McpServer = {
+      command: flags.url ? undefined : after,
+      url: flags.url || undefined,
+      env: flags.env?.length ? kv(flags.env) : undefined,
+      headers: flags.header?.length ? kv(flags.header) : undefined,
+      persistent: flags.persistent ? true : undefined,
+    }
     updateConfig({ mcp_servers: { ...servers, [name]: server } })
     console.log(`added ${name}`)
     return 0

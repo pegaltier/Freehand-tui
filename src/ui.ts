@@ -1078,7 +1078,7 @@ export class Ui {
             this.redrawFn()
           },
         },
-        (root) => Input.Field(root, { ...input, x: 7, columns: Math.max(1, width - 7) }),
+        (root) => Input.Field(root, { x: 7, y: input.y, columns: Math.max(1, width - 7), rows: input.rows }),
       )
     } else {
       const prefix = this.busy ? "… " : "› "
@@ -1103,7 +1103,7 @@ export class Ui {
         },
         (root) => {
           this.inputApi = root.api
-          Textarea.Field(root, { ...input, x: 2, columns: Math.max(1, width - 2) })
+          Textarea.Field(root, { x: 2, y: input.y, columns: Math.max(1, width - 2), rows: input.rows })
         },
       )
     }

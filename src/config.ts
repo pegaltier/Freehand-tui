@@ -78,8 +78,28 @@ export function saveConfig(config: Config): void {
   writeJson(paths.config(), config)
 }
 
+// One literal in Config's key order: a spread would copy the file's order, whatever it is.
+export function mergeConfig(cur: Config, patch: Partial<Config>): Config {
+  return {
+    provider: patch.provider ?? cur.provider,
+    model: patch.model ?? cur.model,
+    effort: patch.effort ?? cur.effort,
+    theme: patch.theme ?? cur.theme,
+    notify: patch.notify ?? cur.notify,
+    mouse: patch.mouse ?? cur.mouse,
+    editor_mode: patch.editor_mode ?? cur.editor_mode,
+    show_thinking: patch.show_thinking ?? cur.show_thinking,
+    api_base: patch.api_base ?? cur.api_base,
+    api_key_env: patch.api_key_env ?? cur.api_key_env,
+    compaction: patch.compaction ?? cur.compaction,
+    prices: patch.prices ?? cur.prices,
+    mcp_servers: patch.mcp_servers ?? cur.mcp_servers,
+    bash_default_timeout: patch.bash_default_timeout ?? cur.bash_default_timeout,
+  }
+}
+
 export function updateConfig(patch: Partial<Config>): Config { // scriptc-allow SC6107
-  const next = { ...loadConfig(), ...patch }
+  const next = mergeConfig(loadConfig(), patch)
   saveConfig(next)
   return next
 }
