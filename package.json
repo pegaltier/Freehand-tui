@@ -20,7 +20,7 @@
     "typecheck": "tsc --noEmit",
     "test": "node --test --test-reporter=spec \"test/*.test.ts\"",
     "start": "node src/cli.ts",
-    "build:native": "scriptc build src/cli.ts -o dist/freehand --strict",
+    "build:native": "scriptc build src/cli.ts -o dist/freehand",
     "build:native:windows": "scriptc build src/windows.ts --ffi ffi/windows.json -o dist/freehand.exe"
   },
   "dependencies": {
