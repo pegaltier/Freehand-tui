@@ -70,7 +70,7 @@ Keys in the message box, while Freehand is running:
 | Ctrl-R | Search what you sent |
 | Ctrl-F | Find words in the conversation (Enter: older) |
 | Alt-↑ Alt-↓ | Previous / next message of yours |
-| Ctrl-Right | Complete a `/command` or `@file` being typed (otherwise jumps one word right) |
+| Ctrl-Y | Complete a `/command` or `@file` being typed |
 | PgUp PgDn End | Scroll / back to newest |
 | Alt-P | Switch model |
 | Ctrl-L | Redraw |
@@ -83,7 +83,7 @@ Keys in the message box, while Freehand is running:
 | Ctrl-D | Quit |
 | `!cmd` / `!!cmd` | Run a command and share it / without sharing |
 
-Tab is not used for completion: in tui 0.4 the focus system takes Tab before the message box sees it, so completion uses Ctrl-Right instead. Ctrl-I is not used either, because it sends the same byte as Tab.
+Tab is not used for completion: in tui 0.4 the focus system takes Tab before the message box sees it, so completion uses Ctrl-Y instead. Ctrl-I is not used either, because it sends the same byte as Tab.
 
 ## Providers and credentials
 

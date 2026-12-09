@@ -155,7 +155,7 @@ export const KEYS: [string, string][] = [
   ["Esc, Ctrl-C", "stop the turn"],
   ["Esc Esc", "clear the input, or rewind"],
   ["Ctrl-V", "paste an image"],
-  ["Ctrl-Right", "complete a /command or @file"],
+  ["Ctrl-Y", "complete a /command or @file"],
   ["Ctrl-O", "show commands' output in full"],
   ["Ctrl-D", "quit"],
   ["!cmd / !!cmd", "run a command and share it / without sharing"],
