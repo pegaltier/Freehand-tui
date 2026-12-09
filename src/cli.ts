@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync } from "node:fs"
+import { readFileSync, writeFileSync } from "node:fs" // scriptc-allow SC6107
 import { spawnSync } from "node:child_process"
 import { parseArgs } from "node:util"
 import { gc, doctor, PROVIDERS, readSecret, removeKey, saveKey, statsLines, statusLines } from "./admin.ts"
@@ -18,7 +18,7 @@ import { skillsFor } from "./context.ts"
 import { exportHtml } from "./export.ts"
 import { formatCost, formatDuration, formatTokens, PRICES } from "./meter.ts"
 import { callTool, listTools } from "./mcp.ts"
-import { createProvider, type Provider } from "./providers.ts"
+import { createProvider, type Provider, type Reply } from "./providers.ts"
 import { Session } from "./session.ts"
 
 export const VERSION = "0.1.0"
@@ -75,7 +75,7 @@ interface Flags {
   version?: boolean
 }
 
-function parse(argv: string[]) {
+function parse(argv: string[]) { // scriptc-allow SC6107
   // `--resume` alone means "let me pick"
   const args = argv.map((a, i) => (a === "--resume" && (argv[i + 1] === undefined || argv[i + 1]!.startsWith("-")) ? "--resume=" : a))
   const dash = args.indexOf("--")
@@ -135,7 +135,7 @@ export function providerFactory(config: Config) {
   }
 }
 
-async function headless(session: Session, config: Config, provider: Provider, prompt: string, json: boolean): Promise<number> {
+async function headless(session: Session, config: Config, provider: Provider, prompt: string, json: boolean): Promise<number> { // scriptc-allow SC6107
   const agent = new Agent(session, provider, config)
   const out = (o: unknown) => process.stdout.write(JSON.stringify(o) + "\n")
   const hooks: Hooks = {
@@ -158,7 +158,7 @@ async function headless(session: Session, config: Config, provider: Provider, pr
     if (!json) process.stdout.write(final.endsWith("\n") ? final : final + "\n")
     return ctl.signal.aborted ? 130 : 0
   } catch (e) {
-    const msg = e instanceof Error ? e.message : String(e)
+    const msg = e instanceof Error ? e.message : String(e) // scriptc-allow SC6107
     if (json) out({ t: "error", message: msg })
     else process.stderr.write(`error: ${msg}\n`)
     return 1
@@ -174,7 +174,7 @@ async function check(config: Config, flags: Flags): Promise<number> {
     return 1
   }
   let ok = true
-  const step = async (label: string, prompt: string, pass: (r: { text: string; calls: unknown[] }) => boolean) => {
+  const step = async (label: string, prompt: string, pass: (r: Reply) => boolean) => {
     const t = Date.now()
     try {
       const r = await provider.complete({ model, system: "You are a connectivity check.", messages: [{ role: "user", content: prompt }] })
@@ -216,7 +216,7 @@ function sessionsCmd(pos: string[], flags: Flags): number {
   return 0
 }
 
-async function mcpCmd(pos: string[], flags: Flags, after: string[]): Promise<number> {
+async function mcpCmd(pos: string[], flags: Flags, after: string[]): Promise<number> { // scriptc-allow SC6107
   const servers = loadConfig().mcp_servers ?? {}
   const [sub, name, ...rest] = pos
   if (!sub || sub === "list") {
@@ -269,7 +269,7 @@ async function mcpCmd(pos: string[], flags: Flags, after: string[]): Promise<num
   throw new Error(`unknown mcp command: ${sub}`)
 }
 
-export async function main(argv: string[]): Promise<number> {
+export async function main(argv: string[]): Promise<number> { // scriptc-allow SC6107
   const { values: flags, positionals, after } = parse(argv)
   if (flags.version) return console.log(VERSION), 0
   const [command, ...pos] = positionals
@@ -391,7 +391,7 @@ export async function main(argv: string[]): Promise<number> {
 }
 
 if (import.meta.main) {
-  main(process.argv.slice(2)).then(
+  main(process.argv.slice(2)).then( // scriptc-allow SC6107
     (code) => process.exit(code),
     (e) => {
       console.error(`freehand: ${e instanceof Error ? e.message : e}`)

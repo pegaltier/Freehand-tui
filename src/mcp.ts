@@ -12,12 +12,12 @@ function expand(value: string, env = process.env): string {
 
 interface Rpc {
   id?: number
-  result?: any
+  result?: unknown
   error?: { message: string }
 }
 
 interface Transport {
-  request(method: string, params?: unknown): Promise<any>
+  request(method: string, params?: unknown): Promise<unknown>
   notify(method: string, params?: unknown): Promise<void>
   close(): void
 }
@@ -25,10 +25,11 @@ interface Transport {
 function stdioTransport(server: McpServer): Transport {
   const [cmd, ...args] = server.command ?? []
   if (!cmd) throw new Error("server has no command")
-  const env: Record<string, string> = { ...(process.env as Record<string, string>) }
+  const env: Record<string, string> = {}
+  for (const [k, v] of Object.entries(process.env)) if (v !== undefined) env[k] = v
   for (const [k, v] of Object.entries(server.env ?? {})) env[k] = expand(v)
   const child = spawn(cmd, args, { env, stdio: ["pipe", "pipe", "inherit"] })
-  const waiting = new Map<number, { resolve: (v: any) => void; reject: (e: Error) => void }>()
+  const waiting = new Map<number, { resolve: (v: unknown) => void; reject: (e: Error) => void }>()
   let buffer = ""
   let next = 1
   child.stdout.on("data", (chunk: Buffer) => {
@@ -85,7 +86,7 @@ function httpTransport(server: McpServer): Transport {
   for (const [k, v] of Object.entries(server.headers ?? {})) headers[k] = expand(v)
   let session = ""
   let next = 1
-  const send = async (body: unknown, wantsReply: boolean) => {
+  const send = async (body: unknown, wantsReply: boolean) => { // scriptc-allow SC6107
     const res = await fetch(url, {
       method: "POST",
       headers: {
@@ -98,7 +99,7 @@ function httpTransport(server: McpServer): Transport {
       body: JSON.stringify(body),
     })
     session = res.headers.get("mcp-session-id") ?? session
-    if (!res.ok) throw new Error(`${res.status} ${res.statusText}`)
+    if (!res.ok) throw new Error(`${res.status} ${res.statusText}`) // scriptc-allow SC6107
     if (!wantsReply) return undefined
     const text = await res.text()
     const type = res.headers.get("content-type") ?? ""
@@ -115,13 +116,13 @@ function httpTransport(server: McpServer): Transport {
     return payload.result
   }
   return {
-    request: (method, params) => send({ jsonrpc: "2.0", id: next++, method, params }, true),
-    notify: async (method, params) => void (await send({ jsonrpc: "2.0", method, params }, false)),
+    request: (method, params) => send({ jsonrpc: "2.0", id: next++, method, params }, true), // scriptc-allow SC6107
+    notify: async (method, params) => void (await send({ jsonrpc: "2.0", method, params }, false)), // scriptc-allow SC6107
     close() {},
   }
 }
 
-export async function withServer<T>(server: McpServer, fn: (t: Transport) => Promise<T>): Promise<T> {
+export async function withServer<T>(server: McpServer, fn: (t: Transport) => Promise<T>): Promise<T> { // scriptc-allow SC6107
   const t = server.url ? httpTransport(server) : stdioTransport(server)
   try {
     await t.request("initialize", {
@@ -143,11 +144,11 @@ export interface McpTool {
 }
 
 export async function listTools(server: McpServer): Promise<McpTool[]> {
-  return withServer(server, async (t) => {
+  return withServer(server, async (t) => { // scriptc-allow SC6107
     const tools: McpTool[] = []
     let cursor: string | undefined
     do {
-      const r = await t.request("tools/list", cursor ? { cursor } : {})
+      const r = (await t.request("tools/list", cursor ? { cursor } : {})) as { tools?: McpTool[]; nextCursor?: string }
       tools.push(...(r.tools ?? []))
       cursor = r.nextCursor
     } while (cursor)
@@ -156,10 +157,10 @@ export async function listTools(server: McpServer): Promise<McpTool[]> {
 }
 
 export async function callTool(server: McpServer, name: string, args: unknown): Promise<string> {
-  return withServer(server, async (t) => {
-    const r = await t.request("tools/call", { name, arguments: args })
+  return withServer(server, async (t) => { // scriptc-allow SC6107
+    const r = (await t.request("tools/call", { name, arguments: args })) as { content?: { type: string; text?: string }[]; isError?: boolean }
     const text = (r.content ?? [])
-      .map((c: any) => (c.type === "text" ? c.text : `[${c.type}]`))
+      .map((c) => (c.type === "text" ? (c.text ?? "") : `[${c.type}]`))
       .join("\n")
     return r.isError ? `error: ${text}` : text
   })

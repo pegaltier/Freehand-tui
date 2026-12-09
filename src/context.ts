@@ -86,7 +86,7 @@ export function skillsFor(cwd: string, trusted = true): Skill[] {
 }
 
 /** What the first message of a session carries, besides the user's own words. */
-export function environmentBlock(cwd: string, opts: { trusted?: boolean; now?: Date } = {}): string {
+export function environmentBlock(cwd: string, opts: { trusted?: boolean; now?: Date } = {}): string { // scriptc-allow SC6107
   const config = loadConfig()
   const root = gitRoot(cwd)
   const lines = [

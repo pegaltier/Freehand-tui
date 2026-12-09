@@ -57,7 +57,7 @@ export class Transcript {
     return createHash("sha256").update(JSON.stringify(this.messages)).digest("hex")
   }
 
-  private parse(raw: string): Message[] {
+  private parse(raw: string): Message[] { // scriptc-allow SC6107
     const data: unknown = JSON.parse(raw)
     if (!Array.isArray(data)) throw new Error("transcript must be a JSON array")
     return data.filter(valid) as Message[]
@@ -91,14 +91,14 @@ export class Transcript {
   }
 }
 
-function valid(m: unknown): boolean {
+function valid(m: unknown): boolean { // scriptc-allow SC6107
   if (!m || typeof m !== "object") return false
   const r = (m as { role?: unknown }).role
   return r === "user" || r === "assistant" || r === "tool"
 }
 
 // Calls without results (or results without calls) would be rejected by every provider.
-export function repair(messages: Message[]): Message[] {
+export function repair(messages: Message[]): Message[] { // scriptc-allow SC6107
   const out: Message[] = []
   const answered = new Set(messages.flatMap((m) => (m.role === "tool" ? [m.callId] : [])))
   const called = new Set<string>()

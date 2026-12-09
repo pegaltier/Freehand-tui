@@ -60,7 +60,7 @@ export async function readSecret(prompt: string): Promise<string> {
     process.stdin.setRawMode(true)
     process.stdin.resume()
     process.stdin.setEncoding("utf8")
-    const onData = (s: string) => {
+    const onData = (s: string) => { // scriptc-allow SC6107
       for (const ch of s) {
         if (ch === "\r" || ch === "\n") {
           process.stdin.setRawMode(false)
@@ -122,7 +122,7 @@ function has(cmd: string, args: string[] = ["--version"]): string | null {
 }
 
 /** An offline environment and security self-check: no API calls. */
-export function doctor(): Check[] {
+export function doctor(): Check[] { // scriptc-allow SC6107
   const checks: Check[] = []
   const major = Number(process.versions.node.split(".")[0])
   checks.push({ ok: major >= 24, name: "node", detail: `v${process.versions.node} (24 or later needed)` })

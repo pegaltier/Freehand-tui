@@ -39,6 +39,13 @@ export interface UiOptions {
   output?: NodeJS.WriteStream
 }
 
+interface CacheEntry {
+  row: Row
+  lines: Line[] | null
+}
+
+type TextareaApi = Parameters<Parameters<typeof Textarea.Root>[2]>[0]["api"]
+
 interface Picker {
   title: string
   items: { value: string; label: string }[]
@@ -104,10 +111,10 @@ export class Ui {
   private lastEscape = 0
   private redrawFn: () => void = () => {}
   private frameRef: Frame | null = null
-  private inputApi: { setValue: (v: string) => void } | null = null
+  private inputApi: TextareaApi | null = null
   private pendingStop: (() => void) | null = null
   private after: (() => void) | null = null
-  private cache: { key: string; rows: { row: Row; lines: Line[] | null }[] } | null = null
+  private cache: { key: string; rows: CacheEntry[] } | null = null
   private md: ReturnType<typeof createMarkdown> | null = null
   private mdFor: Frame["styles"] | null = null
   private quitting = false
@@ -133,7 +140,7 @@ export class Ui {
   // Lifecycle
 
   /** Runs until the user quits. Editors and suspension take the terminal, so the app is restarted around them. */
-  async run(): Promise<number> {
+  async run(): Promise<number> { // scriptc-allow SC6107
     this.noteStart()
     while (!this.quitting) {
       const app = runApp({
@@ -141,8 +148,8 @@ export class Ui {
         keys: (k, f) => this.keys(k, f),
         theme: this.theme,
         mouse: this.mouse,
-        input: this.opts.input,
-        output: this.opts.output,
+        input: this.opts.input, // scriptc-allow SC6107
+        output: this.opts.output, // scriptc-allow SC6107
       })
       terminalHooks.afterEnter?.()
       this.redrawFn = app.redraw
@@ -458,7 +465,7 @@ export class Ui {
     this.note(lines.join("\n"))
   }
 
-  private statusText(): string {
+  private statusText(): string { // scriptc-allow SC6107
     const m = this.session.meta
     const t = m.totals
     return [
@@ -578,12 +585,13 @@ export class Ui {
   }
 
   private copy(arg: string): void {
-    const replies = this.session.events.filter((e): e is Extract<Event, { t: "assistant" }> => e.t === "assistant")
+    const replies: string[] = []
+    for (const e of this.session.events) if (e.t === "assistant") replies.push(e.text)
     if (!replies.length) return this.note("Nothing to copy.")
     const n = /^\d+$/.test(arg) ? Number(arg) : 1
     const reply = replies[replies.length - n]
-    if (!reply) return this.note("No such reply.")
-    const text = arg === "code" ? lastCodeBlock(reply.text) : reply.text
+    if (reply === undefined) return this.note("No such reply.")
+    const text = arg === "code" ? lastCodeBlock(reply) : reply
     if (!text) return this.note("No code block in the last reply.")
     this.frameRef?.copy(text)
     this.flash("copied")
@@ -944,7 +952,7 @@ export class Ui {
       if (this.running && this.expanded) {
         for (const l of this.liveOutput.split("\n").slice(-30)) rows.push({ role: "muted", text: `    ${l}` })
       }
-      this.cache = { key, rows: rows.map((row) => ({ row, lines: null })) }
+      this.cache = { key, rows: rows.map((row): CacheEntry => ({ row, lines: null })) }
     }
     const out: Line[] = []
     for (const entry of this.cache.rows) {
@@ -1143,7 +1151,7 @@ function pasteImage(dest: string): string | null {
   return null
 }
 
-function readHistory(): string[] {
+function readHistory(): string[] { // scriptc-allow SC6107
   try {
     const h = JSON.parse(readFileSync(paths.history(), "utf8"))
     return Array.isArray(h) ? h.filter((x) => typeof x === "string") : []

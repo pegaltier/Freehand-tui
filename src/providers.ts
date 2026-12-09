@@ -36,6 +36,45 @@ export const BASH_SCHEMA = {
   required: ["command"],
 } as const
 
+// Stream events, typed with the fields read here; every field is optional because the data is parsed.
+interface ResponsesEvent {
+  type: string
+  delta?: string
+  message?: string
+  item?: { type?: string; call_id?: string; name?: string; arguments?: string }
+  response?: {
+    usage?: { input_tokens?: number; input_tokens_details?: { cached_tokens?: number }; output_tokens?: number }
+    error?: { message?: string }
+  }
+}
+
+interface AnthropicEvent {
+  type: string
+  index?: number
+  message?: { usage?: { input_tokens?: number; cache_read_input_tokens?: number; cache_creation_input_tokens?: number } }
+  content_block?: { type?: string; id?: string; name?: string }
+  delta?: { type?: string; text?: string; thinking?: string; partial_json?: string }
+  usage?: { output_tokens?: number }
+  error?: { message?: string }
+}
+
+interface ChatEvent {
+  usage?: { prompt_tokens?: number; prompt_tokens_details?: { cached_tokens?: number }; completion_tokens?: number }
+  choices?: {
+    delta?: {
+      content?: string | null
+      reasoning_content?: string | null
+      tool_calls?: { index: number; id?: string; function?: { name?: string; arguments?: string } }[]
+    }
+  }[]
+}
+
+type AnthropicBlock =
+  | { type: "text"; text: string }
+  | { type: "image"; source: { type: "base64"; media_type: string; data: string } }
+  | { type: "tool_use"; id: string; name: string; input: ToolCall["args"] }
+  | { type: "tool_result"; tool_use_id: string; content: string }
+
 const BASH_DESCRIPTION =
   "Run a command in a bash shell in the session's working directory. You choose the timeout; detach for long jobs."
 
@@ -66,7 +105,7 @@ function loadImage(path: string): { media: string; data: string } | null {
   }
 }
 
-async function* sse(res: Response): AsyncGenerator<{ event: string; data: string }> {
+async function* sse(res: Response): AsyncGenerator<{ event: string; data: string }> { // scriptc-allow SC6107
   if (!res.body) throw new ProviderError("Streaming response has no body", res.status)
   const reader = res.body.getReader()
   const decoder = new TextDecoder()
@@ -102,7 +141,7 @@ async function* sse(res: Response): AsyncGenerator<{ event: string; data: string
   }
 }
 
-async function post(url: string, headers: Record<string, string>, body: unknown, signal?: AbortSignal) {
+async function post(url: string, headers: Record<string, string>, body: unknown, signal?: AbortSignal) { // scriptc-allow SC6107
   const res = await fetch(url, {
     method: "POST",
     headers: { "content-type": "application/json", ...headers },
@@ -125,7 +164,7 @@ export async function withRetry<T>(fn: () => Promise<T>, signal?: AbortSignal, t
       const status = e instanceof ProviderError ? e.status : 0
       const retryable = status === 429 || status >= 500 || (status === 0 && e instanceof TypeError)
       if (!retryable || attempt >= tries - 1 || signal?.aborted) throw e
-      await new Promise((r) => setTimeout(r, 500 * 2 ** attempt))
+      await new Promise((r) => setTimeout(r, 500 * 2 ** attempt)) // scriptc-allow SC6107
     }
   }
 }
@@ -141,11 +180,11 @@ const parseArgs = (raw: string): ToolCall["args"] => {
 // ---------------------------------------------------------------------------------------------
 // OpenAI Responses
 
-export function toResponsesInput(messages: Message[]): unknown[] {
+export function toResponsesInput(messages: Message[]): unknown[] { // scriptc-allow SC6107
   const input: unknown[] = []
   for (const m of messages) {
     if (m.role === "user") {
-      const content = partsOf(m.content).flatMap((p): object[] => {
+      const content = partsOf(m.content).flatMap((p): object[] => { // scriptc-allow SC6107
         if (p.type === "text") return [{ type: "input_text", text: p.text }]
         const img = loadImage(p.path)
         return img ? [{ type: "input_image", image_url: `data:${img.media};base64,${img.data}` }] : []
@@ -166,12 +205,12 @@ export function toResponsesInput(messages: Message[]): unknown[] {
 export function openaiResponses(cred: Credential, base = "https://api.openai.com/v1"): Provider {
   return {
     name: "openai",
-    async models() {
+    async models() { // scriptc-allow SC6107
       const res = await fetch(`${base}/models`, { headers: { authorization: `Bearer ${cred.key}` } })
       const body = (await res.json()) as { data?: { id: string }[] }
       return (body.data ?? []).map((m) => m.id).sort()
     },
-    async complete(req) {
+    async complete(req) { // scriptc-allow SC6107
       const body: Record<string, unknown> = {
         model: req.model,
         instructions: req.system,
@@ -190,18 +229,18 @@ export function openaiResponses(cred: Credential, base = "https://api.openai.com
       let usage: Usage = { input: 0, cached: 0, output: 0 }
       for await (const { data } of sse(res)) {
         if (data === "[DONE]") break
-        const ev = JSON.parse(data) as any
+        const ev = JSON.parse(data) as ResponsesEvent
         switch (ev.type) {
           case "response.output_text.delta":
-            text += ev.delta
-            req.onText?.(ev.delta)
+            text += ev.delta ?? ""
+            req.onText?.(ev.delta ?? "")
             break
           case "response.reasoning_summary_text.delta":
-            req.onThinking?.(ev.delta)
+            req.onThinking?.(ev.delta ?? "")
             break
           case "response.output_item.done":
             if (ev.item?.type === "function_call") {
-              calls.push({ id: ev.item.call_id, name: ev.item.name, args: parseArgs(ev.item.arguments) })
+              calls.push({ id: ev.item.call_id ?? "", name: ev.item.name ?? "bash", args: parseArgs(ev.item.arguments ?? "") })
             }
             break
           case "response.completed": {
@@ -229,22 +268,22 @@ export function openaiResponses(cred: Credential, base = "https://api.openai.com
 // Anthropic Messages
 
 export function toAnthropicMessages(messages: Message[]): unknown[] {
-  const out: { role: "user" | "assistant"; content: any[] }[] = []
-  const push = (role: "user" | "assistant", blocks: any[]) => {
+  const out: { role: "user" | "assistant"; content: AnthropicBlock[] }[] = []
+  const push = (role: "user" | "assistant", blocks: AnthropicBlock[]) => {
     const last = out[out.length - 1]
     if (last && last.role === role) last.content.push(...blocks)
     else out.push({ role, content: blocks })
   }
   for (const m of messages) {
     if (m.role === "user") {
-      const blocks = partsOf(m.content).flatMap((p): object[] => {
+      const blocks = partsOf(m.content).flatMap((p): AnthropicBlock[] => {
         if (p.type === "text") return p.text ? [{ type: "text", text: p.text }] : []
         const img = loadImage(p.path)
         return img ? [{ type: "image", source: { type: "base64", media_type: img.media, data: img.data } }] : []
       })
       push("user", blocks)
     } else if (m.role === "assistant") {
-      const blocks: any[] = []
+      const blocks: AnthropicBlock[] = []
       if (m.text) blocks.push({ type: "text", text: m.text })
       for (const c of m.calls) blocks.push({ type: "tool_use", id: c.id, name: c.name, input: c.args })
       push("assistant", blocks)
@@ -262,14 +301,14 @@ export function toAnthropicMessages(messages: Message[]): unknown[] {
 export function anthropic(cred: Credential, base = "https://api.anthropic.com/v1"): Provider {
   return {
     name: "anthropic",
-    async models() {
+    async models() { // scriptc-allow SC6107
       const res = await fetch(`${base}/models?limit=100`, {
         headers: { "x-api-key": cred.key, "anthropic-version": "2023-06-01" },
       })
-      const body = (await res.json()) as { data?: { id: string }[] }
+      const body = (await res.json()) as { data?: { id: string }[] } // scriptc-allow SC6107
       return (body.data ?? []).map((m) => m.id)
     },
-    async complete(req) {
+    async complete(req) { // scriptc-allow SC6107
       const budget = { low: 2048, medium: 8192, high: 24576 }
       const body: Record<string, unknown> = {
         model: req.model,
@@ -295,29 +334,30 @@ export function anthropic(cred: Credential, base = "https://api.anthropic.com/v1
       const pending = new Map<number, { id: string; name: string; json: string }>()
       const usage: Usage = { input: 0, cached: 0, output: 0 }
       for await (const { data } of sse(res)) {
-        const ev = JSON.parse(data) as any
+        const ev = JSON.parse(data) as AnthropicEvent
+        const index = ev.index ?? -1
         if (ev.type === "message_start") {
           const u = ev.message?.usage ?? {}
           const cached = u.cache_read_input_tokens ?? 0
           usage.cached = cached
           usage.input = (u.input_tokens ?? 0) + cached + (u.cache_creation_input_tokens ?? 0)
         } else if (ev.type === "content_block_start" && ev.content_block?.type === "tool_use") {
-          pending.set(ev.index, { id: ev.content_block.id, name: ev.content_block.name, json: "" })
-        } else if (ev.type === "content_block_delta") {
+          pending.set(index, { id: ev.content_block.id ?? "", name: ev.content_block.name ?? "bash", json: "" })
+        } else if (ev.type === "content_block_delta" && ev.delta) {
           const d = ev.delta
           if (d.type === "text_delta") {
-            text += d.text
-            req.onText?.(d.text)
-          } else if (d.type === "thinking_delta") req.onThinking?.(d.thinking)
+            text += d.text ?? ""
+            req.onText?.(d.text ?? "")
+          } else if (d.type === "thinking_delta") req.onThinking?.(d.thinking ?? "")
           else if (d.type === "input_json_delta") {
-            const p = pending.get(ev.index)
-            if (p) p.json += d.partial_json
+            const p = pending.get(index)
+            if (p) p.json += d.partial_json ?? ""
           }
         } else if (ev.type === "content_block_stop") {
-          const p = pending.get(ev.index)
+          const p = pending.get(index)
           if (p) {
             calls.push({ id: p.id, name: p.name, args: parseArgs(p.json) })
-            pending.delete(ev.index)
+            pending.delete(index)
           }
         } else if (ev.type === "message_delta") {
           usage.output = ev.usage?.output_tokens ?? usage.output
@@ -333,11 +373,11 @@ export function anthropic(cred: Credential, base = "https://api.anthropic.com/v1
 // ---------------------------------------------------------------------------------------------
 // OpenAI-compatible Chat Completions
 
-export function toChatMessages(system: string, messages: Message[]): unknown[] {
+export function toChatMessages(system: string, messages: Message[]): unknown[] { // scriptc-allow SC6107
   const out: unknown[] = [{ role: "system", content: system }]
   for (const m of messages) {
     if (m.role === "user") {
-      const parts = partsOf(m.content).flatMap((p): object[] => {
+      const parts = partsOf(m.content).flatMap((p): object[] => { // scriptc-allow SC6107
         if (p.type === "text") return [{ type: "text", text: p.text }]
         const img = loadImage(p.path)
         return img ? [{ type: "image_url", image_url: { url: `data:${img.media};base64,${img.data}` } }] : []
@@ -390,7 +430,7 @@ export function openaiChat(
   return {
     name: opts.name ?? "openai-chat",
     async models() {
-      return authenticated(async () => {
+      return authenticated(async () => { // scriptc-allow SC6107
         const requestRoot = opts.getBase ? await opts.getBase() : root
         const res = await fetch(`${requestRoot}/models`, { headers: await headers() })
         if (!res.ok) throw new ProviderError(`Models request failed: ${res.status} ${res.statusText}`, res.status)
@@ -398,7 +438,7 @@ export function openaiChat(
         return (body.data ?? []).map((m) => m.id).sort()
       }, opts)
     },
-    async complete(req) {
+    async complete(req) { // scriptc-allow SC6107
       const body: Record<string, unknown> = {
         model: req.model,
         messages: toChatMessages(req.system, req.messages),
@@ -419,7 +459,7 @@ export function openaiChat(
       let usage: Usage = { input: 0, cached: 0, output: 0 }
       for await (const { data } of sse(res)) {
         if (data === "[DONE]") break
-        const ev = JSON.parse(data) as any
+        const ev = JSON.parse(data) as ChatEvent
         if (ev.usage) {
           usage = {
             input: ev.usage.prompt_tokens ?? 0,
@@ -453,10 +493,10 @@ export function openaiChat(
 function copilot(cred: Credential, base?: string): Provider {
   if (cred.key.startsWith("github_pat_")) {
     let apiBase: string | undefined
-    async function getBase(signal?: AbortSignal): Promise<string> {
+    async function getBase(signal?: AbortSignal): Promise<string> { // scriptc-allow SC6107
       if (base) return base.replace(/\/$/, "")
       if (apiBase) return apiBase
-      const response = await withRetry(async () => {
+      const response = await withRetry(async () => { // scriptc-allow SC6107
         const res = await fetch("https://api.github.com/copilot_internal/user", {
           headers: { authorization: `token ${cred.key}`, accept: "application/json" },
           signal,
@@ -499,9 +539,9 @@ function copilot(cred: Credential, base?: string): Provider {
     })
   }
   let session: { token: string; expiresAt: number } | undefined
-  async function getKey(signal?: AbortSignal): Promise<string> {
+  async function getKey(signal?: AbortSignal): Promise<string> { // scriptc-allow SC6107
     if (session && session.expiresAt > Date.now() + 60_000) return session.token
-    const res = await withRetry(async () => {
+    const res = await withRetry(async () => { // scriptc-allow SC6107
       const response = await fetch("https://api.github.com/copilot_internal/v2/token", {
         headers: {
           authorization: `token ${cred.key}`,

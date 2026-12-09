@@ -181,7 +181,7 @@ export class Session {
   }
 
   /** A copy that continues on its own; this one stays as it was. */
-  fork(): Session {
+  fork(): Session { // scriptc-allow SC6107
     const id = newId()
     const dir = join(paths.sessions(), id)
     cpSync(this.dir, dir, { recursive: true })

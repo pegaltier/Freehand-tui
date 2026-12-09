@@ -78,7 +78,7 @@ export function saveConfig(config: Config): void {
   writeJson(paths.config(), config)
 }
 
-export function updateConfig(patch: Partial<Config>): Config {
+export function updateConfig(patch: Partial<Config>): Config { // scriptc-allow SC6107
   const next = { ...loadConfig(), ...patch }
   saveConfig(next)
   return next

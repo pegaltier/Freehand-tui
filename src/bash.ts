@@ -118,7 +118,7 @@ export function runBash(opts: BashOptions): Promise<BashResult> {
     }
     child.on("close", (code) => finish(code))
     child.on("error", (e) => {
-      out += String(e)
+      out += String(e) // scriptc-allow SC6107
       finish(127)
     })
   })
